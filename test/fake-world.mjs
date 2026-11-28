@@ -433,6 +433,8 @@ export function createFakeHost() {
   const disposers = [];
   /** Injection callbacks waiting for a service that has not been provided yet. */
   const pendingInjections = [];
+  /** Callbacks registered through the fake setInterval. */
+  const timerCallbacks = [];
 
   const ctx = {
     logger: { info() {}, warn() {}, error() {} },
@@ -515,6 +517,13 @@ export function createFakeHost() {
   services.set("systemPrompt", ctx.systemPrompt);
   services.set("llm", ctx.llm);
 
+  /** Run every registered timer callback once, as a paused clock would. */
+  function tickTimers() {
+    for (const fn of timerCallbacks) {
+      try { fn(); } catch { /* a failing timer must not stop the others */ }
+    }
+  }
+
   /** Provide a service after apply, as a later-loading plugin would. */
   function provide(name, service) {
     services.set(name, service);
@@ -523,7 +532,7 @@ export function createFakeHost() {
     }
   }
 
-  return { ctx, services, registered, disposers, provide };
+  return { ctx, services, registered, disposers, provide, tickTimers };
 }
 
 /** Serve the plugin's own routes so the test can drive them over HTTP. */

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.0
+
+- **The capacity warning is gone.** The panel no longer lists models whose
+  window it does not know, and no longer offers a button to go and find out.
+  Model facts now come from the open-source registry (LiteLLM's
+  `model_prices_and_context_window.json`, 7,194 entries) merged with this
+  gateway's own measurements, so a model is either known or it is not offered.
+- **Measurements outrank the open registry, and it matters.** Cross-checking
+  showed the registry is wrong for this gateway in both directions and by a
+  lot: it claims 922,000 for `gpt-6.2-astra` (really 524,288) and 500,000 for
+  `grok-4.7` (really 131,072). Believing either makes the host compact too late
+  and the upstream answer with a 400, so any measured value replaces it.
+- **Background sync, invisible to the user.** Every five minutes the plugin
+  refreshes the catalogue when it is stale and re-checks availability every
+  fifteen, announcing changes so the picker rebuilds itself. Nothing is shown,
+  nothing is clicked, and one sweep at a time keeps a slow gateway from stacking
+  work.
+- Prefix matching learned that `glm-5` is not `glm-5.2`: a version continuation
+  after a digit no longer lets a shorter id lend its window to a longer one.
+
 ## 0.8.1
 
 - `muse-spark` measured at 2,097,152 (it accepts more than the ladder was

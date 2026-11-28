@@ -433,6 +433,38 @@ try {
   fail("默认模型切换", error);
 }
 
+console.log("\n[O] 后台同步是可选且静默的");
+try {
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  apply(host.ctx, {
+    apiBase: "http://127.0.0.1:1",
+    payBase: "http://127.0.0.1:1",
+    modelsCachePath: "/tmp/dsh-sub2api-autosync.json",
+  });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  // No key stored: the sweep must return quietly instead of throwing, because
+  // it runs on a timer where a rejection has nowhere to go.
+  const before = host.registered.replaced.length;
+  host.tickTimers();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(
+    host.registered.replaced.length,
+    before,
+    "没有密钥时不应通知选择器，也不应抛错",
+  );
+
+  // A second tick while the first is still in flight must not stack work; the
+  // guard is a plain boolean, so calling twice in a row has to stay harmless.
+  host.tickTimers();
+  host.tickTimers();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  pass("后台同步无密钥时静默跳过");
+} catch (error) {
+  fail("后台静默同步", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.1
+
+- The plugin calls itself **dsh-sub2api** everywhere a user can see it: the
+  settings page tab, both panel cards, the sidebar card, the balance badge's
+  accessible name, the provider name in the model picker, the `/sub2api` command
+  output, the tool descriptions, and the error messages. "Psapi" is the site's
+  name, not the plugin's, and mixing them made the settings page look like it
+  belonged to someone else.
+- The pay-centre error matcher still accepts both spellings: it reads text from
+  the billing service, which is deployed separately and can lag.
+
 ## 0.9.0
 
 - **The capacity warning is gone.** The panel no longer lists models whose

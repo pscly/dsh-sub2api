@@ -2,7 +2,7 @@
 
 把自建的 **Psapi**（`sub.pscly.cc`，网关软件是开源的 [sub2api](https://github.com/Wei-Shaw/sub2api)）接进 DeepSeek Harness（DSH）。
 
-装完之后，在 **设置 → Psapi** 里填一次邮箱和密码就能用：插件自己判断该登录还是注册，注册后自动创建名为 `dsh` 的 API 密钥、写进本机凭据库，并把上游模型同步进模型选择器。余额、用量、订阅、兑换码、充值和技术支持都在同一个面板里。
+装完之后，在 **设置 → dsh-sub2api** 里填一次邮箱和密码就能用：插件自己判断该登录还是注册，注册后自动创建名为 `dsh` 的 API 密钥、写进本机凭据库，并把上游模型同步进模型选择器。余额、用量、订阅、兑换码、充值和技术支持都在同一个面板里。
 
 ```
 npm:  dsh-sub2api          https://www.npmjs.com/package/dsh-sub2api
@@ -40,7 +40,7 @@ dsh plugin --profile web add dsh-sub2api
 
 也可以直接在 **插件 → 添加插件** 里搜 `dsh-sub2api`。
 
-重启后打开 **设置 → Psapi**。
+重启后打开 **设置 → dsh-sub2api**。
 
 ### 从 GitHub 装
 
@@ -227,7 +227,7 @@ Agent 工具（只读）：`sub2api_status`、`sub2api_models`。模型可以回
 
 ### 2. 余额为 0 拿不到模型，到账后自动同步
 
-Psapi 的网关对 `/v1/models` 有余额门槛，零余额直接 `403 INSUFFICIENT_BALANCE`：
+网关对 `/v1/models` 有余额门槛，零余额直接 `403 INSUFFICIENT_BALANCE`：
 
 ```
 [200] POST /api/v1/keys         → 正常返回明文 key

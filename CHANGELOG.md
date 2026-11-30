@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.2
+
+- **One retry against the current host when the configured one cannot be
+  reached.** A profile that still points at a retired domain would otherwise
+  fail every call with a transport error the user cannot act on. The retry only
+  happens for an unreachable host, and only when that host is one this plugin
+  used to ship: a 401 or 404 is a real answer and is never re-sent elsewhere, and
+  a self-hosted gateway keeps its own result.
+- Both request paths are covered: the account API and the `/v1` gateway used for
+  models and billing. An explicit base passed by a caller is respected and never
+  redirected.
+- `scripts/measure-context.mjs` defaults to the current host; it still pointed at
+  the retired one and would have failed on a fresh clone.
+
 ## 0.10.1
 
 - **A key without a group is replaced instead of reused.** After the domain move

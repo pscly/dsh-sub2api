@@ -526,6 +526,54 @@ try {
   fail("未分组密钥识别", error);
 }
 
+console.log("\n[R] 旧主机连不上时兜底重试新域名");
+try {
+  const { Sub2ApiApi } = await import("../lib/sub2api/api.js");
+  const tried = [];
+  const api = new Sub2ApiApi({
+    apiBase: () => "https://sub.pscly.cc",
+    timeoutMs: () => 1000,
+    fetchImpl: async (url) => {
+      tried.push(url);
+      if (String(url).includes("sub.pscly.cc")) {
+        // A retired host: the connection never opens.
+        throw Object.assign(new Error("fetch failed"), { cause: { code: "ENOTFOUND" } });
+      }
+      return new Response(JSON.stringify({ ok: true, data: { id: 1 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+
+  const profile = await api.profile("token");
+  assert.equal(tried.length, 2, `应当只重试一次，实际 ${tried.length} 次`);
+  assert.ok(tried[0].includes("sub.pscly.cc"), "第一次打配置里的旧主机");
+  assert.ok(tried[1].includes("sub.svpai.net"), "第二次打当前默认主机");
+  assert.ok(profile, "重试成功后要返回结果");
+
+  // A real answer from the server is never retried elsewhere: a 401 is a fact,
+  // not a transport problem, and masking it would hide a broken token.
+  const answered = [];
+  const api2 = new Sub2ApiApi({
+    apiBase: () => "https://sub.pscly.cc",
+    timeoutMs: () => 1000,
+    fetchImpl: async (url) => {
+      answered.push(url);
+      return new Response(JSON.stringify({ message: "unauthorized" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  await assert.rejects(() => api2.profile("token"));
+  assert.equal(answered.length, 1, "401 不应触发换主机重试");
+
+  pass("旧主机兜底重试", `transport 重试，4xx 不重试`);
+} catch (error) {
+  fail("旧主机兜底重试", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

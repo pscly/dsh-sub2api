@@ -30,7 +30,7 @@ const flag = (name, fallback) => {
 };
 
 const key = flag("key", process.env.SUB2API_API_KEY);
-const base = String(flag("base", process.env.SUB2API_BASE ?? "https://sub.pscly.cc")).replace(/\/+$/, "");
+const base = String(flag("base", process.env.SUB2API_BASE ?? "https://sub.svpai.net")).replace(/\/+$/, "");
 const out = flag("out", "/tmp/ctx.json");
 const only = flag("only", "")
   .split(",")

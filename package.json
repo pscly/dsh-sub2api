@@ -1,6 +1,6 @@
 {
   "name": "dsh-sub2api",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Official Psapi provider for DeepSeek Harness: email sign-in or sign-up, automatic key and model provisioning, one panel for balance and recharge",
   "type": "module",
   "license": "GPL-3.0-only",

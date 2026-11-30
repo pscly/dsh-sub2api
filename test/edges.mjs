@@ -611,6 +611,60 @@ try {
   fail("凭据兜底", error);
 }
 
+console.log("\n[T] 没登录时直接说没登录，而不是把请求发出去");
+try {
+  const { Sub2ApiAdapter } = await import("../lib/adapter.js");
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+
+  const catalog = new ModelCatalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => "/tmp/not-logged-in.json",
+    visibleModels: () => [], selection: () => [],
+    contextWindow: () => undefined, defaultContextWindow: () => undefined,
+    apiKey: async () => undefined,
+    apiBase: () => "https://sub.svpai.net",
+    logger: { info() {}, warn() {} },
+  });
+  await catalog.load();
+  catalog.models = [{ id: "deepseek-flash", name: "deepseek-flash" }];
+
+  let reached = false;
+  const adapter = new Sub2ApiAdapter({
+    ctx: {
+      get: () => ({ resolve: async () => { reached = true; return undefined; } }),
+    },
+    catalog,
+    apiBase: () => "https://sub.svpai.net",
+    apiKeyEnv: () => "SUB2API_API_KEY",
+    session: () => ({ apiKey: async () => undefined }),
+    timeoutMs: () => 1000,
+    idleTimeoutMs: () => 1000,
+    logger: { warn: () => {} },
+  });
+
+  await assert.rejects(
+    async () => {
+      for await (const _chunk of adapter.stream({
+        provider: "sub2api",
+        model: "deepseek-flash",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+      })) {
+        // nothing should be yielded
+      }
+    },
+    (error) => {
+      assert.equal(error.code, "not_logged_in", `code=${error.code}`);
+      assert.match(String(error.message), /还没.*登录|登录/, `消息：${error.message}`);
+      assert.match(String(error.message), /设置/, "要告诉用户去哪里登录");
+      return true;
+    },
+  );
+  assert.equal(reached, false, "根本不该走到发请求那一步");
+  pass("未登录时提前拦截", "错误可操作，且没有发出请求");
+} catch (error) {
+  fail("未登录拦截", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

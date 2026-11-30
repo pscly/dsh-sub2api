@@ -131,6 +131,30 @@ try {
   fail("折叠状态记忆", error);
 }
 
+console.log("\n[client] 未登录提示");
+try {
+  // The reminder must exist and be registered where an empty conversation
+  // opens, so a user who starts typing without a login sees why.
+  assert.equal(typeof moduleExports.LoginNudge, "function", "应当导出 LoginNudge");
+
+  const registered = [];
+  const ctx = {
+    slots: {
+      inject: (_name, run) => run(),
+      register: (meta) => registered.push(meta),
+    },
+  };
+  moduleExports.apply(ctx);
+  const slots = registered.map((r) => r.name);
+  assert.ok(
+    slots.includes("conversation.hero.options"),
+    `未登录提示应注册到首页插槽，实际：${JSON.stringify(slots)}`,
+  );
+  pass("未登录提示已注册", slots.join("、"));
+} catch (error) {
+  fail("未登录提示", error);
+}
+
 console.log("\n[client] 缺少插槽时的降级");
 try {
   // A host without the sidebar slot must not break the settings page.

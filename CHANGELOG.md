@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0
+
+- **Not being signed in now says so.** A request made without a login used to
+  leave the plugin, reach the gateway, and come back as `401 API key is required
+  in Authorization header` — a message about a key, for a user whose problem is
+  that they never signed in. The adapter refuses before touching the transport
+  and answers instead: 还没有登录 dsh-sub2api。打开 设置 → dsh-sub2api，用一个邮箱和密码
+  登录或注册即可。
+- **A reminder on the screen an empty conversation opens on.** While nobody is
+  signed in, `conversation.hero.options` shows a single line pointing at
+  设置 → dsh-sub2api. It disappears the moment a login exists.
+
 ## 0.10.3
 
 - **A request can no longer go out with no key.** When the adapter could not

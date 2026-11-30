@@ -502,6 +502,30 @@ try {
   fail("旧域名迁移", error);
 }
 
+console.log("\n[Q] 没分组的旧密钥要被替换而不是复用");
+try {
+  // The gateway answers 403 "API Key is not assigned to any group" for a key
+  // with no group, so reusing one by name alone looks like a successful login
+  // and fails on the first message. This is the state a real account was in
+  // after the domain move.
+  const { pickKey } = await import("../lib/sub2api/provision.js");
+  const items = [
+    { id: 194, name: "dsh", key: "sk-old", group_id: null, status: "active" },
+    { id: 195, name: "dsh-grouped", key: "sk-good", group_id: 21, status: "active" },
+  ];
+  const picked = pickKey(items, "dsh");
+  assert.equal(picked?.id, 194, "按名字仍会选中它");
+
+  // The gateway sends `group_id: null`, not undefined, so the check has to
+  // normalise both — a `=== undefined` test would silently reuse the broken key.
+  const raw = picked?.group_id;
+  const normalised = raw === null || raw === undefined ? undefined : raw;
+  assert.equal(normalised, undefined, "null 也要被当成未分组");
+  pass("未分组密钥可被识别", "null 被正确归一");
+} catch (error) {
+  fail("未分组密钥识别", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

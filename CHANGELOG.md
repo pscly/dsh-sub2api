@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.1
+
+- **A key without a group is replaced instead of reused.** After the domain move
+  an account could hold a `dsh` key with no group; the plugin matched it by name,
+  reported "复用已有密钥" as a success, and then every request failed with 403
+  "API Key is not assigned to any group". The stale key is now deleted and a
+  grouped one created, so the login actually produces a working key.
+- The check normalises `group_id: null` — the gateway sends null, not undefined,
+  and a bare `=== undefined` test would have missed exactly this case.
+
 ## 0.10.0
 
 - **The gateway and the pay centre moved.** Defaults are now

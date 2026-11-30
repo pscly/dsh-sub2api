@@ -1,8 +1,15 @@
 # dsh-sub2api
 
-把自建的 **Psapi**（`sub.pscly.cc`，网关软件是开源的 [sub2api](https://github.com/Wei-Shaw/sub2api)）接进 DeepSeek Harness（DSH）。
+**Psapi 官方 DSH 插件**：在 DeepSeek Harness 里接入 Psapi AI 网关（`sub.pscly.cc`，网关内核为开源项目 [sub2api](https://github.com/Wei-Shaw/sub2api)），安装后即可开箱使用。
 
-装完之后，在 **设置 → dsh-sub2api** 里填一次邮箱和密码就能用：插件自己判断该登录还是注册，注册后自动创建名为 `dsh` 的 API 密钥、写进本机凭据库，并把上游模型同步进模型选择器。余额、用量、订阅、兑换码、充值和技术支持都在同一个面板里。
+装完只需在 **设置 → dsh-sub2api** 填入一次邮箱和密码，其余全部自动完成：
+
+- 已有账号直接登录，没有账号自动注册，无需跳转浏览器
+- 自动在账号下创建专用密钥 `dsh`，并写入本机凭据库
+- 自动同步上游模型目录到模型选择器，不必手填接口地址、API Key 或模型名
+- 余额、用量、订阅、兑换码、充值与运行诊断集中在同一个面板
+
+首次对话不需要任何手动配置；若某一步没有生效，面板内的「运行诊断」会直接指出问题出在哪一项。
 
 ```
 npm:  dsh-sub2api          https://www.npmjs.com/package/dsh-sub2api
@@ -12,9 +19,13 @@ repo: pscly/dsh-sub2api    https://github.com/pscly/dsh-sub2api
 
 ![设置页面板](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel.png)
 
-装好之后你不需要碰任何接口地址或密钥：**邮箱 + 密码**就够了。插件自己判断该登录还是注册，
-在账号下建一个名为 `dsh` 的密钥存档，把模型同步进选择器，并把余额、用量、订阅、兑换码、
-充值集中在一个面板里。
+## 三步上手
+
+1. 安装插件并重启 DSH：`dsh plugin add dsh-sub2api`
+2. 打开 **设置 → dsh-sub2api**，填入邮箱和密码
+3. 在模型选择器里选中 Psapi 的模型，直接开始对话
+
+不需要准备 API Key、接口地址或模型清单——账号、密钥与模型目录都会自动就绪。详细安装方式见下一节。
 
 ---
 

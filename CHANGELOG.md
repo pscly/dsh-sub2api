@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.2
+
+- README opens with what the plugin is and what installing it gets you, not with
+  a description of who runs the gateway. The second paragraph is now a
+  four-item list of what happens automatically after one email and password
+  (sign in or sign up, the `dsh` key, the model directory, the panel), and the
+  duplicated paragraph further down became a three-step "get started" block.
+  Someone who has never seen Psapi can now tell from the first screen that
+  nothing has to be configured by hand.
+- The npm description says the same thing in the same voice, so the package
+  page and the plugin-market card no longer describe the plugin differently
+  from the README.
+
 ## 0.9.1
 
 - The plugin calls itself **dsh-sub2api** everywhere a user can see it: the

@@ -465,6 +465,43 @@ try {
   fail("后台静默同步", error);
 }
 
+console.log("\n[P] 旧域名自动跟随到新域名");
+try {
+  const { resolveConfig } = await import("../lib/config.js");
+
+  // Defaults point at the host the gateway serves today.
+  assert.equal(resolveConfig({}).apiBase, "https://sub.svpai.net");
+  assert.equal(resolveConfig({}).payBase, "https://pay.svpai.net");
+
+  // A profile written before the move still names the old host; it must follow,
+  // or the plugin would talk to a domain that no longer resolves.
+  assert.equal(
+    resolveConfig({ apiBase: "https://sub.pscly.cc" }).apiBase,
+    "https://sub.svpai.net",
+    "旧主机要跟随迁移",
+  );
+  assert.equal(
+    resolveConfig({ apiBase: "https://sub.pscly.cc/v1" }).apiBase,
+    "https://sub.svpai.net",
+    "带路径的旧地址也要跟随，且路径要保留成规范形式",
+  );
+  assert.equal(
+    resolveConfig({ payBase: "https://pay.pscly.cc" }).payBase,
+    "https://pay.svpai.net",
+  );
+
+  // A self-hosted gateway is not ours to rewrite. `/v1` is dropped because the
+  // plugin appends it itself; the host must survive untouched.
+  assert.equal(
+    resolveConfig({ apiBase: "https://my-gateway.example.com/v1" }).apiBase,
+    "https://my-gateway.example.com",
+    "自建网关的主机不能被动，只做规范化",
+  );
+  pass("旧域名自动跟随", "默认值、存量配置、自建网关三种情形都对");
+} catch (error) {
+  fail("旧域名迁移", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

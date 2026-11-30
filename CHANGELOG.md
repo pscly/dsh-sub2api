@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.0
+
+- **The gateway and the pay centre moved.** Defaults are now
+  `https://sub.svpai.net` and `https://pay.svpai.net`. The old hosts
+  (`sub.pscly.cc`, `pay.pscly.cc`) no longer answer at all, so this is a required
+  migration, not a preference.
+- **Existing installs follow automatically.** A profile that still names the old
+  host has it rewritten to the new one with the rest of the URL preserved — the
+  user does not have to find the setting. A self-hosted gateway is left
+  completely alone: only those two exact hosts are rewritten.
+- The model cache records which gateway produced it and is ignored when that
+  changes, so a cache filled from the old host cannot keep offering a catalogue
+  the new one no longer serves.
+- Registry rebuilt for the 52 models the gateway lists today, which brings the
+  measured windows for the whole gpt and deepseek families along with the Claude
+  entries the open registry knows (1,000,000).
+
 ## 0.9.2
 
 - README opens with what the plugin is and what installing it gets you, not with
@@ -382,7 +399,7 @@ something real.
 
 - Drop the manual-reconciliation copy. The recharge hint no longer promises a
   human review step, and the order-status wording says "正在确认到账" instead of
-  "正在核账". The equivalent wording on pay.pscly.cc's checkout page and status
+  "正在核账". The equivalent wording on pay.svpai.net's checkout page and status
   payload was changed to match.
 
 ## 0.1.2

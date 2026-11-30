@@ -145,10 +145,10 @@ export function registryFacts(id) {
     if (!lower.startsWith(name)) continue;
     const next = lower.charAt(name.length);
     // A prefix match must stop at a model boundary, not inside a version.
-    // `glm-5` is not `glm-5.2`: a dot (or digit) after a known id that itself
-    // ends in a digit is a version continuation, so the shorter id does not
-    // describe the longer one. `.` stays a valid separator for namespaces such
-    // as `zai-org.GLM`, which do not end in a digit.
+    // "glm-5" is not "glm-5.2": a dot or digit after a known id that itself ends
+    // in a digit is a version continuation, so the shorter id does not describe
+    // the longer one. A dot stays a valid separator for namespaces such as
+    // "zai-org.GLM", which do not end in a digit.
     if (next !== "") {
       const endsInDigit = /[0-9]$/.test(name);
       const versionish = next === "." || /[0-9]/.test(next);

@@ -1,6 +1,6 @@
 # dsh-sub2api
 
-**Psapi 官方 DSH 插件**：在 DeepSeek Harness 里接入 Psapi AI 网关（`sub.pscly.cc`，网关内核为开源项目 [sub2api](https://github.com/Wei-Shaw/sub2api)），安装后即可开箱使用。
+**Psapi 官方 DSH 插件**：在 DeepSeek Harness 里接入 Psapi AI 网关（`sub.svpai.net`，网关内核为开源项目 [sub2api](https://github.com/Wei-Shaw/sub2api)），安装后即可开箱使用。
 
 装完只需在 **设置 → dsh-sub2api** 填入一次邮箱和密码，其余全部自动完成：
 
@@ -198,15 +198,15 @@ Agent 工具（只读）：`sub2api_status`、`sub2api_models`。模型可以回
 - id: llm-sub2api
   name: "dsh-sub2api"
   config:
-    apiBase: "https://sub.pscly.cc"
-    payBase: "https://pay.pscly.cc"
+    apiBase: "https://sub.svpai.net"
+    payBase: "https://pay.svpai.net"
     apiKeyEnv: SUB2API_API_KEY
 ```
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `apiBase` | `https://sub.pscly.cc` | 中转站地址，末尾 `/v1` 会被去掉 |
-| `payBase` | `https://pay.pscly.cc` | 充值中转站地址 |
+| `apiBase` | `https://sub.svpai.net` | 中转站地址，末尾 `/v1` 会被去掉 |
+| `payBase` | `https://pay.svpai.net` | 充值中转站地址 |
 | `apiKeyEnv` | `SUB2API_API_KEY` | 存 API Key 的凭据引用名 |
 | `keyName` | `dsh` | 自动创建/复用的密钥名 |
 | `groupId` | 自动选择 | 强制指定密钥所属分组 |
@@ -369,7 +369,7 @@ llm-sub2api:
 
 ## 常见报错
 
-### `https://sub.pscly.cc/v1 could not be reached or the connection dropped: fetch failed`
+### `https://sub.svpai.net/v1 could not be reached or the connection dropped: fetch failed`
 
 这是**传输层**的失败（不是网关返回的业务错误）：TCP/TLS 连接没建立起来，或者建立后被对端断开。
 

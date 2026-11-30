@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.3
+
+- **A request can no longer go out with no key.** When the adapter could not
+  reach the host's credential service, the transport treated that as "no key"
+  and sent the request without an `Authorization` header; the gateway answered
+  `401 API key is required in Authorization header`, which reads as a bad key and
+  sends you hunting the wrong problem. The key now also comes from the plugin's
+  own session record, and when neither source has one the plugin says so in the
+  log instead of failing at the far end.
+- The resolver is a named export so this path is testable: a keyless request and
+  a request with a wrong key are indistinguishable from the caller.
+
 ## 0.10.2
 
 - **One retry against the current host when the configured one cannot be

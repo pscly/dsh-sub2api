@@ -574,6 +574,43 @@ try {
   fail("旧主机兜底重试", error);
 }
 
+console.log("\n[S] 拿不到凭据服务时用会话里的密钥兜底");
+try {
+  const { resolveCredentials } = await import("../lib/adapter.js");
+
+  // The exact state the user hit: the host service is unreachable from the
+  // adapter, so the transport would send no Authorization header and the
+  // gateway would answer 401 as if the key were wrong.
+  const fallback = resolveCredentials({
+    ctx: { get: () => undefined },
+    session: () => ({ apiKey: async () => "sk-from-session" }),
+    logger: { warn: () => {} },
+  });
+  assert.ok(fallback, "会话里有密钥时应当给出兜底解析器");
+  const resolved = await fallback.resolve("SUB2API_API_KEY");
+  assert.equal(resolved?.value, "sk-from-session", "兜底解析器要返回会话里的密钥");
+
+  // The host service wins whenever it is available.
+  const host = { resolve: async () => ({ value: "sk-from-host" }) };
+  const preferred = resolveCredentials({ ctx: { get: (n) => (n === "credentials" ? host : undefined) } });
+  assert.equal(preferred, host, "宿主服务可用时必须用它");
+  assert.equal((await preferred.resolve("X"))?.value, "sk-from-host");
+
+  // Neither source: report it instead of letting a keyless request go out.
+  const warnings = [];
+  const none = resolveCredentials({
+    ctx: { get: () => undefined },
+    logger: { warn: (m) => warnings.push(m) },
+  });
+  assert.equal(none, undefined, "两边都没有时返回 undefined");
+  assert.equal(warnings.length, 1, "并且要留下一条可读的告警");
+  assert.match(warnings[0], /取不到凭据/, `告警内容：${warnings[0]}`);
+
+  pass("凭据兜底", "宿主优先、会话兜底、都没有时告警");
+} catch (error) {
+  fail("凭据兜底", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

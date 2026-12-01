@@ -265,13 +265,18 @@ try {
   const visible = catalog.visible();
   assert.ok(visible.every((m) => typeof m.contextWindow === "number" && m.contextWindow > 0), "每个模型都要有容量");
   // Upstream order first, then the built-in every install ships with.
-  assert.deepEqual(visible.map((m) => m.contextSource), ["known", "default", "upstream", "known"]);
+  // A real catalogue is reported in full, with no built-in appended: padding it
+  // would advertise a model a self-hosted gateway may not serve at all. The
+  // fallback is only for the case where upstream told us nothing (covered in
+  // [Y] and [C]).
+  assert.deepEqual(visible.map((m) => m.contextSource), ["known", "default", "upstream"]);
   assert.equal(visible[0].contextWindow, 1048576);
   assert.equal(visible[1].contextWindow, DEFAULT_CONTEXT_WINDOW);
   assert.equal(visible[2].contextWindow, 32000);
-  assert.equal(visible[3].id, "deepseek-flash", "内置模型必须始终在列表里");
-  assert.equal(visible[3].builtin, true);
-  assert.equal(visible[3].contextWindow, 1048576);
+  assert.ok(
+    visible.every((m) => m.builtin !== true),
+    "上游给了真实目录时不应再混入内置模型",
+  );
 
   const llm = catalog.llmModels();
   assert.ok(llm.every((m) => typeof m.contextWindow === "number"), "交给传输层的配置也要带容量");
@@ -285,8 +290,9 @@ try {
   forced.models = [{ id: "declared", name: "declared", contextWindow: 32000 }];
   assert.equal(forced.visible()[0].contextWindow, 64000);
   assert.equal(forced.visible()[0].contextSource, "config");
-  assert.equal(forced.visible().length, 2, "白名单只选一个模型时，内置模型仍然保留");
-  assert.equal(forced.visible()[1].contextWindow, 64000, "强制容量同样作用于内置模型");
+  // The allowlist narrows a real catalogue; it does not resurrect the fallback.
+  assert.equal(forced.visible().length, 1, "白名单只留声明的那一个");
+  assert.equal(forced.visible()[0].id, "declared");
 
   // The host asks the adapter for these facts; an empty answer is what the
   // compaction error complained about.
@@ -833,6 +839,42 @@ try {
   pass("审计回归项", "错误码兜底 + 大小写一致");
 } catch (error) {
   fail("审计回归项", error);
+}
+
+console.log("\n[Y] 保底模型只在不知道目录时出现");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+
+  const make = (models) => {
+    const c = new ModelCatalog({
+      api: { gatewayModels: async () => ({ data: [] }) },
+      cachePath: () => "/tmp/builtin-scope.json",
+      visibleModels: () => [], selection: () => [],
+      contextWindow: () => undefined, defaultContextWindow: () => undefined,
+      apiKey: async () => "k", apiBase: () => "https://x",
+      logger: { info() {}, warn() {} },
+    });
+    c.models = models;
+    return c;
+  };
+
+  // Nothing known yet: the fallback is the whole point.
+  const blank = make([]);
+  assert.deepEqual(blank.visible().map((m) => m.id), ["deepseek-flash"], "空目录要给兜底");
+
+  // A real catalogue: trust it. A self-hosted gateway need not serve
+  // `deepseek-flash` at all, and offering it would 404 on the first message.
+  const real = make([{ id: "glm-5.3", name: "glm-5.3" }]);
+  assert.deepEqual(real.visible().map((m) => m.id), ["glm-5.3"], "有真实目录后不该再塞兜底");
+
+  // An explicit off switch for an operator who knows.
+  const off = make([]);
+  off.deps.builtinModel = () => false;
+  assert.deepEqual(off.visible().map((m) => m.id), [], "关掉后就是空");
+
+  pass("保底模型范围正确", "空目录兜底、真实目录以真实为准、可关闭");
+} catch (error) {
+  fail("保底模型范围", error);
 }
 
 const failed = results.filter((entry) => !entry.ok);

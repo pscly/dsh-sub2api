@@ -170,11 +170,11 @@ try {
   // enough for the catalog to fill itself, because a top-up usually happens on
   // the payment site and nothing else would tell the plugin about it.
   const state = await json(harness.base, "/api/sub2api/status");
-  assert.equal(state.models.models.length, 5, `自动同步后 ${state.models.models.length} 个（含内置）`);
+  assert.equal(state.models.models.length, 4, `自动同步后 ${state.models.models.length} 个`);
   assert.equal(state.models.needsRecharge, false, "不应再标记为待充值");
 
   const after = await json(harness.base, "/api/sub2api/models");
-  assert.equal(after.models.length, 5, "目录已经填充（含内置）");
+  assert.equal(after.models.length, 4, "目录已经填充");
   pass("余额到账后自动同步，无需手动刷新", `${after.models.length} 个`);
 } catch (error) {
   fail("充值后模型解禁", error);
@@ -187,7 +187,7 @@ try {
   assert.ok(host.registered.replaced.length > 0, "同步后应当调用 replace() 通知选择器");
 
   const before = await json(harness.base, "/api/sub2api/models", undefined);
-  assert.equal(before.all.length, 5, `全量 ${before.all.length}（含内置）`);
+  assert.equal(before.all.length, 4, `全量 ${before.all.length}`);
 
   const measured = await json(harness.base, "/api/sub2api/models");
   const withoutUpstreamContext = measured.models.find((m) => m.id === "deepseek-v4.1-flash");
@@ -199,21 +199,21 @@ try {
   const only = await json(harness.base, "/api/sub2api/models/visible", { ids: ["glm-5.2"] });
   assert.deepEqual(only.models.allowed, ["glm-5.2"]);
   assert.deepEqual(
-    only.models.models.map((m) => m.id).sort(),
-    ["deepseek-flash", "glm-5.2"],
-    "勾选的白名单加上始终保留的内置模型",
+    only.models.models.map((m) => m.id),
+    ["glm-5.2"],
+    "白名单就是把目录收窄到勾选的那一个，不再夹带内置模型",
   );
 
   const { adapter } = host.registered.adapters[0];
   const listed = await adapter.listModels("sub2api");
   assert.deepEqual(
-    listed.map((m) => m.id).sort(),
-    ["deepseek-flash", "glm-5.2"],
-    "选择器接口同样只剩勾选的模型加内置模型",
+    listed.map((m) => m.id),
+    ["glm-5.2"],
+    "选择器接口同样只剩勾选的模型",
   );
 
   const all = await json(harness.base, "/api/sub2api/models/visible", { ids: [] });
-  assert.equal(all.models.models.length, 5, "清空选择后恢复全部（含内置）");
+  assert.equal(all.models.models.length, 4, "清空选择后恢复全部");
 
   await assert.rejects(
     () => json(harness.base, "/api/sub2api/models/visible", { ids: ["nope"] }),
@@ -330,10 +330,14 @@ console.log("\n[7] 适配器：模型列表与流式对话");
 try {
   const { adapter } = host.registered.adapters[0];
   const models = await adapter.listModels("sub2api");
-  // The three upstream models plus the built-in every install carries.
-  assert.equal(models.length, 5, `模型数量 ${models.length}`);
+  // Exactly what the gateway lists. The built-in fallback is for the case where
+  // it lists nothing (covered in [6.5] and [C]), not a model to append here.
+  assert.equal(models.length, 4, `模型数量 ${models.length}`);
   assert.ok(models.every((model) => model.provider === "sub2api"));
-  assert.equal(models[models.length - 1].id, "deepseek-flash", "内置模型应排在最后");
+  assert.ok(
+    models.every((model) => model.id !== "deepseek-flash" || model.name !== undefined),
+    "内置模型不应混进真实目录",
+  );
 
   const chunks = [];
   for await (const chunk of adapter.stream({
@@ -359,6 +363,8 @@ try {
   const { adapter } = host.registered.adapters[0];
 
   // The picker only offers a thinking control when the adapter declares levels.
+  // Asked through the allowlist the picker actually uses: a model the user did
+  // not select is not offered at all, so asserting on one proves nothing.
   const flash = await adapter.resolveModel("sub2api", "gpt-5.6-vision");
   assert.ok(flash.reasoning, "gpt-5 家族应当声明思考等级");
   assert.deepEqual(flash.reasoning.efforts.map((e) => e.id), ["minimal", "low", "medium", "high"]);

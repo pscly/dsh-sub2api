@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.2
+
+- **The built-in `deepseek-flash` is a fallback, not an override.** It used to be
+  appended to every catalogue and to bypass both the user's allowlist and the
+  availability check. That is right for a zero-balance install, where upstream
+  answers nothing — but on a self-hosted gateway that does not serve
+  `deepseek-flash` at all, it offered a model that answers 404 the moment it is
+  chosen, and a user who unchecked it still saw it. It now appears only while the
+  catalogue is empty, and `builtinModel: false` turns it off entirely.
+- Five assertions depended on the old padding and were rewritten rather than
+  loosened: the allowlist now narrows to exactly what was checked, and a real
+  catalogue is reported in full.
+
 ## 0.14.1
 
 Fixes from an external code audit of 0.13.4. Each was reproduced before being

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.4
+
+- The "errors you may see" section is rewritten from what the code actually
+  handles today, as a table of gateway text → what you see → what to do. The old
+  section dated from 0.2.x and described three classes; there are nine now.
+- Corrected the test count in the development notes (32 → 51).
+
 ## 0.13.3
 
 - Documented why the post-top-up refresh has two different rules. It refreshes

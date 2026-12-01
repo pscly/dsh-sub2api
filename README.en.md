@@ -148,6 +148,23 @@ The plugin refuses before sending anything, rather than letting a keyless reques
 come back as `401 API key is required in Authorization header` — a message about
 credentials, for someone who simply has not signed in. Open Settings and sign in.
 
+### Error messages the plugin translates
+
+The gateway's errors are turned into sentences with a next step. The full table
+lives in the Chinese README; the classes covered are:
+
+| Gateway says | You see |
+|---|---|
+| `API key is required in Authorization header` | **not signed in** — and the request is never sent |
+| `INSUFFICIENT_BALANCE` | **out of balance** — with the button that fixes it |
+| `GROUP_DELETED` | **the key's group was deleted** — rebuild the key |
+| context length exceeded | **start a new conversation or pick a bigger model** |
+| `Model "x" is not available for this group` | **that model is gone from the group** — refresh |
+| 502 `Upstream service temporarily unavailable` | the gateway's upstream has no capacity right now |
+
+Retries only happen **before the first streamed chunk**, so a partly shown answer
+is never repeated.
+
 ### `the endpoint answered 502 Bad Gateway: Upstream service temporarily unavailable`
 
 This comes from the gateway, not the plugin: the account pool has no usable

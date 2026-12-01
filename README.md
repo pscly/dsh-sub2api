@@ -384,23 +384,35 @@ llm-sub2api:
 
 ## 常见报错
 
-### `https://sub.svpai.net/v1 could not be reached or the connection dropped: fetch failed`
+插件把网关返回的错误**翻译成能照着做的一句话**。下表是当前代码实际处理的全部类型，
+左边是你以前会看到的原文，右边是现在看到的。
 
-这是**传输层**的失败（不是网关返回的业务错误）：TCP/TLS 连接没建立起来，或者建立后被对端断开。
+| 网关原文 | 现在显示 | 你该做什么 |
+|---|---|---|
+| `API key is required in Authorization header` | **还没有登录 dsh-sub2api** | 去 设置 → dsh-sub2api 登录（请求根本不会发出） |
+| `INSUFFICIENT_BALANCE` | **账户余额不足，无法调用模型** | 面板里点「去充值」，到账自动恢复 |
+| `GROUP_DELETED` / `分组已删除` | **密钥所属的分组已被站点删除** | 面板里点「重建」换新密钥 |
+| `The input is longer than the model's context length` | **这条会话已经超过模型的上下文长度** | 开新会话，或换上下文更大的模型 |
+| `Model "x" is not available for this group` | **模型 x 当前分组已经不再提供** | 换模型，或点「刷新」重同步目录 |
+| `API_KEY_REQUIRED` / `Invalid API key` | 原样保留（密钥真的不对） | 到面板重新登录或重建密钥 |
+| `Upstream service temporarily unavailable`（502） | **中转站的上游暂时不可用** | 等一会儿或换模型；重试变不出账号 |
+| `acp-proxy failure: connect-timeout`（502） | **上游代理连不上它的目标** | 内网/VPN 链路问题，不在插件侧 |
+| `<html>...502 Bad Gateway...openresty</html>` | **网关返回 502，后端当时不可用** | 看 `docker logs sub2api` |
 
-排查顺序：
+重试规则：**只在吐出第一个字之前重试**（断连、5xx、429、空响应各重试，默认 2 次），
+业务错误（401、余额不足、上下文超限）立即返回，因为再问一次答案也不会变。
+已经显示出来的回复绝不会重发，避免拼成两遍。
 
-1. **先看是不是偶发**。插件现在会在**首个字节之前**自动重试一次（`transportRetries`，默认 1），偶发的 socket 重置会被这一步吃掉，用户看不到。
-2. **看上下文规模**。如果你在推 100 万 token 级的长上下文（本站实测 1M 上下文单次首字 30–40 秒），等待首字节的时间会很长；Node 内建 fetch 的响应头超时是 300 秒，超过就会以 `fetch failed` 形式失败。
-3. **看网关日志**。`docker logs sub2api | grep -iE "reset|canceled|EOF"`；如果网关侧完全没有这条请求的记录，问题在链路上（DNS/CDN/代理），不在网关。
+### `没有可用模型`
 
-> 报错里的 URL 显示成 `/v1` 是传输层只上报 base 的结果；插件会把它改写成真正失败的那条路径 `/chat/completions`，并带上重试次数。
+账号能登录、但模型目录是空的。通常是**余额为 0**：网关对 `/v1/models` 直接返回
+`INSUFFICIENT_BALANCE`。充值到账后插件会自动重新同步，不需要重装或重启。
+插件也自带一个 `deepseek-flash` 兜底，所以即使目录为空，选择器也不是空的。
 
 ### 设置页只有一行「HTTP 404：响应不是 JSON」
 
-这是**插件后端没有挂载**：浏览器那一半加载了（所以设置页能渲染），但 `/api/sub2api/*` 一条都不存在，DSH 的 Web 服务器对未知路径返回了 HTML。
-
-从 0.2.8 起，面板会直接说清楚，并给出排查步骤。根因通常是：
+这是**插件后端没有挂载**：浏览器那一半加载了（所以设置页能渲染），但 `/api/sub2api/*`
+一条都不存在。从 0.2.8 起，面板会直接说明并给出排查步骤。常见原因：
 
 | 原因 | 怎么确认 |
 |---|---|
@@ -409,67 +421,28 @@ llm-sub2api:
 | 宿主那一半加载失败 | 看 `~/.dsh/logs/startup-*.log` 里 `sub2api` 的报错 |
 | 同一 profile 装了两份 | `dsh plugin list` 里出现两条 |
 
-从 0.2.8 起，宿主会在启动日志里写一行 `[sub2api] 面板路由已注册：N 条（vX.Y.Z）`——**有这行就说明后端活着**，没有就是没挂载，日志里会同时给出原因（缺 `webServer`、provider 注册被拒等）。
+宿主启动日志里有一行 `[sub2api] 面板路由已注册：N 条（vX.Y.Z）`——**有这行就说明后端活着**。
 
-### `the endpoint answered 502 Bad Gateway: Upstream service temporarily unavailable`
+### `fetch failed` / 连接中断
 
-这句是 **sub2api 自己**返回的（不是 openresty 的错误页），含义是「我的上游失败了」。最常见的原因是**该模型此刻没有可用账号**，网关日志会写得很清楚：
+**传输层**失败，不是业务错误：TCP/TLS 没建立起来，或建立后被对端断开。
 
-```bash
-ssh pskh 'docker logs --since 1h sub2api | grep account_select_failed | tail -5'
-```
+1. **偶发就是被重试吃掉了**，用户看不到。
+2. **超长上下文**首字要几十秒，超过 Node 内建 fetch 的 300 秒响应头超时就会以
+   `fetch failed` 出现——把 `streamIdleTimeoutMs` 调大。
+3. **网关侧没记录这条请求**，说明问题在链路上（DNS/CDN/代理），不在网关。
 
-```
-"error":"no available OpenAI accounts supporting model: deepseek-v4.1-flash
- (pool=4, filtered: excluded=1 model_not_supported=2 runtime_blocked=1)"
-```
+### 模型显示 128k 但应该更大
 
-括号里就是原因分解：池子里 4 个账号，1 个被排除、2 个不支持这个模型、1 个被运行时拉黑。
-
-**这是网关侧的容量问题，插件重试也变不出账号。** 处理方式：
-
-| 计数 | 含义 | 怎么办 |
-|---|---|---|
-| `model_not_supported` | 账号的模型清单里没有这个模型 | 在后台给账号补上模型映射 |
-| `runtime_blocked` | 连续失败被临时拉黑 | 等冷却，或查该账号的上游报错 |
-| `excluded` | 被分组/规则排除 | 检查分组绑定 |
-
-插件会把这句话翻译成中文并说明「不是插件本身的问题」，但真正的修复在网关。
-
-### `502 Bad Gateway: acp-proxy failure: connect-timeout UND_ERR_CONNECT_TIMEOUT <private-host>`
-
-这是**某个走内网的代理**返回的原文，被网关透传了出来：它连不上目标主机，超时了。`<private-host>` 是内网地址被打码后的样子。
-
-常见成因：
-
-| 现象 | 原因 | 查法 |
-|---|---|---|
-| 时好时坏，多机互联 | VPN / overlay（如 EasyTier）peer 在抖 | `docker logs --since 2h easytier \| grep -i "connection error"` |
-| 一直失败 | 目标服务没起，或端口不通 | 在代理所在机器 `curl -m 5 http://<内网IP>:<端口>/` |
-| 只有个别模型 | 那个模型绑的账号指向内网 | 网关日志看该请求用了哪个 `account_id` |
-
-插件会把它翻译成「上游代理连不上它的目标（连接超时）」，并说明不是插件本身的问题。
-
-### `the endpoint answered 502 Bad Gateway: <html>...openresty</html>`
-
-这是**网关前面的 openresty 返回的**，不是模型的问题：sub2api 的 Go 后端当时不可用（重启中），或者上游账号被判定不可用正在切换。
-
-插件会自动重试（见上），连续失败才会抛给你。持续出现时看后端状态：
-
-```bash
-ssh pshk 'docker ps | grep sub2api; docker logs --tail 50 sub2api'
-```
-
-### `Cannot switch to sub2api/...: no context capacity`
-
-见上文[上下文窗口](#上下文窗口)，在面板里给这个模型手填容量即可。
+网关没报容量，模型也不在实测表里。面板里手填，或跑仓库里的测量脚本（见
+[上下文窗口从哪来](#上下文窗口从哪来)）。
 
 ## 开发
 
 ```sh
 npm install --ignore-scripts --legacy-peer-deps
 node scripts/link-host.mjs     # 链接宿主的 @deepseek-ai/* 包
-npm test                       # 32 项检查，全部离线
+npm test                       # 51 项检查，全部离线
 ```
 
 宿主包是 **peer dependency**：插件必须和宿主共用同一份 `LlmAdapter`，否则注册表的 `instanceof` 会失败。npm 不会安装同时声明为 peer 的包，所以要靠 `scripts/link-host.mjs` 从已安装的 DSH 里链接过来（CI 也是这么做的）。

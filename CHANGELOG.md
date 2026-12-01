@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1
+
+- Discoverability. The package description and keywords now lead with the terms
+  people actually search for — `sub2api`, `dsh-sub2api`, `openai-compatible`,
+  `balance`, `recharge` — instead of only the brand name. Searching npm for
+  "sub2api" did not surface this package at all, which is the gateway's own name.
+
 ## 0.11.0
 
 - **Not being signed in now says so.** A request made without a login used to

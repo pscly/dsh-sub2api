@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.3
+
+- Documented why the post-top-up refresh has two different rules. It refreshes
+  immediately when nothing upstream has been fetched yet — the zero-balance
+  install, which is the case 57% of accounts are in — and waits for the normal
+  TTL when a catalogue already exists, where waiting costs the user nothing. The
+  distinction was correct but unexplained, which is how a later change breaks it.
+
 ## 0.13.2
 
 - `model_not_found` now names the model and points at the picker, instead of

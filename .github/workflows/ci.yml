@@ -39,6 +39,11 @@ jobs:
             node --check "$f"
           done
 
+      # Cheaper than a linter and aimed at the faults that actually shipped: an
+      # import nothing uses means a feature was wired up and never called.
+      - name: Unused imports
+        run: node scripts/check-unused.mjs
+
       - name: Test
         run: npm test
 

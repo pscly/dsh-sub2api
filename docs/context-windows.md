@@ -73,7 +73,8 @@ dsh plugin add dsh-sub2api
 
 ```sh
 node scripts/measure-context.mjs --key sk-... --out /tmp/ctx.json
-node scripts/build-model-registry.mjs /tmp/ctx.json
+node scripts/build-model-registry.mjs \
+  /tmp/lm_resume.json /tmp/ctx.json
 ```
 
 ---

@@ -40,15 +40,20 @@ const litellmPath = argv[0] ?? "/tmp/lm_resume.json";
 const litellm = (await readJson(litellmPath)) ?? {};
 let fromOpen = 0;
 
-for (const [key, value] of Object.entries(litellm)) {
+for (const rawKey of Object.keys(litellm)) {
+  const value = litellm[rawKey];
   if (value === null || typeof value !== "object") continue;
   const contextWindow = Number(value.max_input_tokens ?? value.max_tokens);
   if (!Number.isFinite(contextWindow) || contextWindow <= 0) continue;
   // The registry keys both bare ids and provider-prefixed ones; the bare id is
   // what the gateway lists, so strip a leading provider segment.
+  const key = rawKey.toLowerCase();
   const id = key.includes("/") ? key.slice(key.indexOf("/") + 1) : key;
   if (id === "" || registry.has(id)) continue;
   registry.set(id, { contextWindow, source: "open" });
+  // Deliberately lowercase: the open registry carries both `glm-5.3` and
+  // `GLM-5.3`, and a case-sensitive hit on the second would serve its estimate
+  // in place of our measurement. One key per model, measurements overwrite.
   fromOpen += 1;
 }
 
@@ -60,7 +65,7 @@ for (const path of argv.slice(1)) {
   for (const [id, record] of Object.entries(measured)) {
     const contextWindow = Number(record?.context);
     if (!Number.isFinite(contextWindow) || contextWindow <= 0) continue;
-    registry.set(id, {
+    registry.set(String(id).toLowerCase(), {
       contextWindow,
       ...(Number(record?.maxTokens) > 0 ? { maxTokens: Number(record.maxTokens) } : {}),
       source: "measured",
@@ -133,12 +138,13 @@ ${entries}
  * @returns {{contextWindow: number, maxTokens?: number, source: "measured"|"open"} | undefined}
  */
 export function registryFacts(id) {
-  const key = String(id ?? "").trim();
+  // Keys are stored lowercase on purpose; a gateway is free to return any case.
+  const key = String(id ?? "").trim().toLowerCase();
   if (key === "") return undefined;
   const exact = MODEL_REGISTRY[key];
   if (exact !== undefined) return exact;
 
-  const lower = key.toLowerCase();
+  const lower = key;
   let best;
   for (const [known, facts] of Object.entries(MODEL_REGISTRY)) {
     const name = known.toLowerCase();
@@ -160,6 +166,17 @@ export function registryFacts(id) {
   return best?.facts;
 }
 `;
+
+// Refuse to ship an empty table. Getting the arguments wrong used to write a
+// valid but empty registry, which silently turns every model back into the 128k
+// default — a worse outcome than a script that fails loudly.
+if (rows.length === 0) {
+  console.error(
+    "拒绝写入空注册表：一个模型都没有解析到。\n" +
+      "用法：node scripts/build-model-registry.mjs <开放注册表.json> <实测.json> [更多实测.json] [--only <模型id.json>]",
+  );
+  process.exit(1);
+}
 
 await writeFile(OUT, file, "utf8");
 console.log(`wrote ${rows.length} entries (${fromMeasurement} measured, ${fromOpen} open) to lib/model-registry.js`);

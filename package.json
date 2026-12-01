@@ -1,6 +1,6 @@
 {
   "name": "dsh-sub2api",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Sub2API provider for DeepSeek Harness (DSH): email sign-in, automatic API key and model provisioning, one panel for balance and recharge. Works with the hosted gateway or your own sub2api deployment",
   "type": "module",
   "license": "GPL-3.0-only",
@@ -76,11 +76,12 @@
     "recharge"
   ],
   "scripts": {
-    "test": "node test/all.mjs",
+    "test": "node scripts/check-unused.mjs && node test/all.mjs",
     "test:smoke": "node test/smoke.mjs",
     "test:edges": "node test/edges.mjs",
     "test:client": "node test/client-load.mjs",
-    "link:host": "node scripts/link-host.mjs"
+    "link:host": "node scripts/link-host.mjs",
+    "check:unused": "node scripts/check-unused.mjs"
   },
   "publishConfig": {
     "access": "public",

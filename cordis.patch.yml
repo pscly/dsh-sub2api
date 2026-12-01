@@ -11,6 +11,6 @@
     - id: llm-sub2api
       name: "dsh-sub2api"
       config:
-        apiBase: "https://sub.pscly.cc"
-        payBase: "https://pay.pscly.cc"
+        apiBase: "https://sub.svpai.net"
+        payBase: "https://pay.svpai.net"
         apiKeyEnv: SUB2API_API_KEY

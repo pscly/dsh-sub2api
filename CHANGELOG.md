@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.14.1
+
+Fixes from an external code audit of 0.13.4. Each was reproduced before being
+changed; the ones the audit got wrong are noted rather than "fixed".
+
+- **The key rebuild button could hand back an unusable key.** `POST /key` took
+  `groupId` straight from config and never called `chooseGroup`, and it reused an
+  existing key without checking the key had a group. Rebuilding is the advice the
+  `GROUP_DELETED` message gives, so the one path meant to fix a broken key could
+  create a worse one.
+- **`/sub2api recharge` threw on a gateway with no pay centre.** `new URL("" +
+  "/embedded/sub-recharge")` — a self-hosted deployment without a pay centre is
+  the normal case for this. It now says so.
+- **The retired-host retry never fired for a timeout.** `requestJson` throws
+  lowercase `timeout` / `network`; the guard compared against uppercase classes
+  only, and the `fetch failed` regex kept the test green.
+- **The context measurement returned the wrong bound.** It reported `high`, the
+  smallest size that was *rejected*, which is always at or above the real limit;
+  an over-claim makes the host compact too late and the upstream answer 400. It
+  now reports `low`, and it first tries to read the limit out of the rejection
+  message, which ends the measurement at one request instead of eight.
+- **A top-up refreshed the catalogue but did not announce it**, so the open
+  picker kept the empty directory it built before the payment.
+- **Logging out left the previous account's models in the picker**, and a
+  zero-balance login could not overwrite them because `/v1/models` fails.
+  `catalog.reset()` runs on logout and the session's server-side token is revoked.
+- **`autoProvision` and `showSidebarQuota` were declared but never consulted.**
+- **`model-registry.js` had six case-duplicate keys**, so an upper-case model id
+  from a self-hosted gateway got the open registry's estimate instead of our
+  measurement. Keys are normalised, and the generator now refuses to write an
+  empty table — passing one argument used to silently produce a valid but empty
+  registry, which turns every model back into the 128k default.
+- **The measurement button was deleted in the 0.14.0 UI rewrite** while the
+  README still advertised it. Rewired, with the cost stated next to it.
+- **`sub2api_status` printed `$`** on a gateway priced in yuan.
+- **The defaults in `cordis.patch.yml` still named the retired domains**, so a new
+  install wrote them into the profile.
+- **Writes to the loopback API accepted any content type**, which lets a page the
+  user has open POST to 127.0.0.1 with a simple request and no preflight. JSON is
+  now required, plus a same-origin `Origin` when the browser sends one.
+- **A token revoked early by the server** showed "—" until the local deadline;
+  reads now refresh once on a 401.
+- `scripts/check-unused.mjs` runs before the tests and in CI: an import nothing
+  uses means a feature was wired up and never called, which is how three of these
+  faults shipped.
+
 ## 0.14.0
 
 - **Redesigned DSH-native plugin UI across all frontend surfaces.**

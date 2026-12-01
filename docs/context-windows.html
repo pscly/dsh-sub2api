@@ -159,7 +159,8 @@ the prompt has 1100031 tokens</code></pre>
 <p>实测脚本也在仓库里，可以对着你自己的网关跑一遍：</p>
 
 <pre><code>node scripts/measure-context.mjs --key sk-... --out /tmp/ctx.json
-node scripts/build-model-registry.mjs /tmp/ctx.json</code></pre>
+node scripts/build-model-registry.mjs \
+  /tmp/lm_resume.json /tmp/ctx.json</code></pre>
 
 <p>仓库：<a href="https://github.com/pscly/dsh-sub2api">github.com/pscly/dsh-sub2api</a></p>
 

@@ -794,6 +794,47 @@ try {
   fail("网关错误翻译", error);
 }
 
+console.log("\n[X] 审计回归：错误码、注册表大小写、空表防护");
+try {
+  const { Sub2ApiApi } = await import("../lib/sub2api/api.js");
+  const { Sub2ApiError } = await import("../lib/util.js");
+  const { registryFacts } = await import("../lib/model-registry.js");
+
+  // #7: `requestJson` throws lowercase `timeout` / `network`, while the fallback
+  // guard used to compare against uppercase transport classes only — so the
+  // retired-host retry never fired for a blackholed connection.
+  for (const code of ["timeout", "network", "transport"]) {
+    const tried = [];
+    const api = new Sub2ApiApi({
+      apiBase: () => "https://sub.pscly.cc",
+      timeoutMs: () => 200,
+      fetchImpl: async (url) => {
+        tried.push(String(url));
+        if (String(url).includes("pscly.cc")) throw new Sub2ApiError("中文错误", { code });
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    await api.profile("t").catch(() => {});
+    assert.equal(tried.length, 2, `${code} 应触发兜底重试，实际 ${tried.length} 次`);
+  }
+
+  // #14: the open registry carries both `glm-5.3` and `GLM-5.3`; a case-sensitive
+  // hit on the second served its estimate instead of our measurement.
+  assert.equal(registryFacts("GLM-5.3")?.source, "measured", "大写 ID 也要命中小写键");
+  assert.equal(registryFacts("glm-5.3")?.source, "measured");
+  assert.equal(
+    registryFacts("GLM-5.3")?.contextWindow,
+    registryFacts("glm-5.3")?.contextWindow,
+    "大小写不同不能给出不同答案",
+  );
+
+  pass("审计回归项", "错误码兜底 + 大小写一致");
+} catch (error) {
+  fail("审计回归项", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

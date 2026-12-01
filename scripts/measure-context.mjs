@@ -18,7 +18,7 @@
  *        [--out /tmp/ctx.json] [--only model-a,model-b]
  *
  * Then regenerate the table the plugin ships:
- *   node scripts/build-context-table.mjs /tmp/ctx.json
+ *   node scripts/build-model-registry.mjs /tmp/lm_resume.json /tmp/ctx.json
  */
 
 import { writeFile } from "node:fs/promises";
@@ -147,4 +147,4 @@ for (const [index, model] of targets.entries()) {
 
 const measured = Object.values(results).filter((r) => Number(r.context) > 0).length;
 console.log(`\n完成：${measured}/${targets.length} 个测到容量，写入 ${out}`);
-console.log(`生成插件用表：node scripts/build-context-table.mjs ${out}`);
+console.log(`生成插件用表：node scripts/build-model-registry.mjs /tmp/lm_resume.json ${out}`);

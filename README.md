@@ -320,7 +320,7 @@ Cannot switch to sub2api/...: no context capacity; configure contextWindow on th
 
 实测表是**测出来的，不是抄的**：发一个超过模型容量的 prompt，服务端会在生成前拒绝并报出上限；
 不报数字的模型（比如 gpt 系列只说 "Your input exceeds the context window"）就用二分法在「能过」和「过不了」之间逼近。
-脚本在 `scripts/build-context-table.mjs`，被拒的请求不计费。
+脚本在 `scripts/build-model-registry.mjs`，被拒的请求不计费。
 
 已知实测值（2026-11-20）：
 
@@ -346,8 +346,8 @@ Cannot switch to sub2api/...: no context capacity; configure contextWindow on th
 # 1) 重新测一遍（--only 可选，只测指定模型）
 node scripts/measure-context.mjs --key sk-... --out /tmp/ctx.json
 
-# 2) 生成插件用的表
-node scripts/build-context-table.mjs /tmp/ctx.json
+# 2) 生成插件用的表（第一个参数是开源注册表，第二个是实测结果）
+node scripts/build-model-registry.mjs /tmp/lm_resume.json /tmp/ctx.json
 npm test && npm publish
 ```
 

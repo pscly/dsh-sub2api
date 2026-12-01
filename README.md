@@ -291,6 +291,9 @@ Cannot switch to sub2api/...: no context capacity; configure contextWindow on th
 
 ## 上下文窗口从哪来
 
+> 实测数据整理成了独立页面：[24 个模型的上下文上限实测](docs/context-windows.md)
+
+
 网关的 `/v1/models` **只返回模型 id，一个容量字段都没有**（46 个模型全是这样）。所以插件必须自己知道这些数字，
 否则每个模型都只能按默认值显示——这也是「有些模型居然只有 128k」的原因。
 

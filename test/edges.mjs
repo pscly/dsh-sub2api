@@ -733,6 +733,38 @@ try {
   fail("余额不足文案", error);
 }
 
+console.log("\n[W] 网关的两种「不能用」都要说人话");
+try {
+  const { describeStreamFailure } = await import("../lib/adapter.js");
+
+  // A key whose group was deleted: 27 such keys exist on the live gateway.
+  const dead = describeStreamFailure(
+    { code: "AUTH", status: 403, message: '{"code":"GROUP_DELETED","message":"API Key 所属分组已删除"}' },
+    false, 0,
+  );
+  assert.equal(dead.code, "group_deleted", `code=${dead.code}`);
+  assert.match(String(dead.message), /分组/, `消息：${dead.message}`);
+  assert.match(String(dead.message), /重建/, "要指出可以自愈");
+
+  // Context overflow arrives as a nested JSON string with a trace id inside, so
+  // the user otherwise sees an escaped blob.
+  const overflow = describeStreamFailure(
+    {
+      code: "INVALID_REQUEST", status: 400,
+      message: "the endpoint answered 400: {\"error\":{\"message\":\"{\\\"message\\\":\\\"The input is longer than the model context length trace_id: 9c3b\\\"}\"}}",
+    },
+    false, 0,
+  );
+  assert.equal(overflow.code, "CONTEXT_WINDOW_EXCEEDED", `code=${overflow.code}`);
+  assert.match(String(overflow.message), /上下文/, `消息：${overflow.message}`);
+  assert.match(String(overflow.message), /新会话|更大的模型/, "要给出下一步");
+  assert.doesNotMatch(String(overflow.message), /trace_id|\\"/, "不能把转义残留丢给用户");
+
+  pass("分组失效与上下文超限都可读", "两种都指向具体动作");
+} catch (error) {
+  fail("网关错误翻译", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

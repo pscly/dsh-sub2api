@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.1
+
+- **Two more gateway failures now read as instructions.** Both were reproduced
+  against the live gateway before the wording was written.
+  - `GROUP_DELETED` — a key whose group was deleted still carries the group id,
+    so every call fails and nothing in the panel shows why. 27 such keys exist
+    on the gateway today. The message now says to rebuild the key.
+  - Context overflow — the gateway nests the real message inside a JSON string,
+    so users got an escaped blob ending in a trace id. It now says to start a new
+    conversation or pick a model with a bigger window.
+
 ## 0.13.0
 
 - **Out of balance now says so, and where to fix it.** The gateway answers both

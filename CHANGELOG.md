@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.1
+
+- **An English README.** The plugin list judges language by the share of CJK
+  characters, so a Chinese-only README gets flagged as "Chinese only" on the
+  detail page — which is the first thing most visitors read. `README.en.md` is
+  now the counterpart, linked from both.
+- Screenshots are published for storefronts to surface on the detail page.
+
 ## 0.12.0
 
 - **Works with any sub2api deployment, not just the one this plugin ships with.**

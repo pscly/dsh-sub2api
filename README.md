@@ -1,5 +1,7 @@
 # dsh-sub2api
 
+[English](README.en.md) | 中文
+
 在 DeepSeek Harness 里接入 [sub2api](https://github.com/Wei-Shaw/sub2api) 网关。装完填一次邮箱和密码就能用。
 
 **两种用法，同一个插件：**

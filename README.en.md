@@ -1,0 +1,181 @@
+# dsh-sub2api
+
+English | [中文](README.md)
+
+Connect a [sub2api](https://github.com/Wei-Shaw/sub2api) gateway to DeepSeek Harness. Install it, sign in once with an email and password, and you are done.
+
+**One plugin, two ways to use it:**
+
+- **The hosted Psapi gateway** — `sub.svpai.net` is the default, so installing and signing in is all there is to it.
+- **Your own sub2api deployment** — change "gateway address" in the settings to your domain. Everything else is identical: sign-in or sign-up, key provisioning, model sync, balance, recharge, redeem codes.
+
+> sub2api is an open-source gateway and plenty of people run their own. This
+> plugin is not tied to any one of them: sign-in, keys, the model catalogue,
+> balance and recharge all go through the gateway's own API, so any deployment
+> that speaks sub2api will work.
+
+If your deployment has no pay centre, leave the recharge address empty — balance,
+models and keys keep working, and the recharge card simply does not appear.
+
+After installing, open **Settings → dsh-sub2api** and enter an email and password
+once. The rest is automatic:
+
+- Existing account: signed in. New email: registered, without leaving DSH.
+- A dedicated key named `dsh` is created on the account and stored in the local credential store.
+- The upstream model catalogue is synced into the model picker — no base URL, API key or model list to type.
+- Balance, usage, subscription, redeem codes, recharge and diagnostics live in one panel.
+
+The first conversation needs no manual configuration. If a step did not take
+effect, the panel's **Run diagnostics** names the exact step that failed.
+
+```
+npm:     dsh-sub2api          https://www.npmjs.com/package/dsh-sub2api
+repo:    pscly/dsh-sub2api    https://github.com/pscly/dsh-sub2api
+install: dsh plugin add dsh-sub2api      requires DSH >= 0.2.2-rc.1, then restart DSH
+```
+
+![settings panel](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel.png)
+
+## Three steps
+
+1. Install and restart DSH: `dsh plugin add dsh-sub2api`
+2. Open **Settings → dsh-sub2api** and enter an email and password
+3. Pick one of the gateway's models in the picker and start talking
+
+No API key, no base URL, no model list to prepare — the account, the key and the
+catalogue all become ready on their own.
+
+---
+
+## What it removes
+
+Wiring up a gateway by hand takes four steps: get an account, create a key in the
+dashboard, paste the key into settings, remember the model names. Any one of them
+going wrong is where people stop.
+
+| By hand | With this plugin |
+|---|---|
+| Register (sometimes in a browser) | Email and password in the panel |
+| Create an API key and copy it | A key named `dsh` is created for you |
+| Paste the key into settings | Written to the credential store |
+| Type the base URL and model list | Synced from `/v1/models` |
+| Guess what broke | **Run diagnostics** names the failing step |
+
+## Model context windows are measured, not assumed
+
+Most OpenAI-compatible gateways return model names from `/v1/models` with **no
+context length at all**, so a client falls back to 128k — and a model that
+actually takes 950k gets shown as 128k, which is what makes long sessions fail
+with a confusing 400 from upstream.
+
+This plugin carries measured values for 24 models, and the method is public:
+
+- Technical write-up and the full table: [docs/context-windows.md](docs/context-windows.md) ([web version](docs/context-windows.html))
+- The data itself: [`lib/model-registry.js`](lib/model-registry.js), every row tagged `measured` or `open`
+- The scripts that produce it: `scripts/measure-context.mjs`, `scripts/build-model-registry.mjs`
+
+Measurements always win over the open registry, because the open registry is
+wrong in both directions for a real gateway — it claimed 922,000 for a model that
+takes 524,288, and 500,000 for one that takes 131,072. Over-claiming is the
+dangerous direction: the client compacts too late and the upstream answers 400.
+
+## Install
+
+### npm (recommended)
+
+```sh
+dsh plugin --profile web add dsh-sub2api
+```
+
+### From GitHub
+
+```sh
+dsh plugin --profile web add github:pscly/dsh-sub2api
+```
+
+A GitHub install runs build scripts at first use, which pnpm blocks until you
+approve them. If it stops with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`, DSH prints
+the exact line to add under `allowBuilds` in your profile's
+`pnpm-workspace.yaml`; retry after adding it.
+
+### Requirements
+
+- DSH `>= 0.2.2-rc.1`
+- A sub2api gateway (the hosted one, or your own)
+
+## Configuration
+
+Everything has a working default; you only touch this if you self-host.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `apiBase` | `https://sub.svpai.net` | Gateway address; a trailing `/v1` is stripped |
+| `payBase` | `https://pay.svpai.net` | Recharge page. **Empty means "no pay centre"** |
+| `keyName` | `dsh` | Name of the API key created on the account |
+| `visibleModels` | `[]` | Allowlist for the model picker; empty shows everything |
+| `contextWindow` | unset | Force one window for every model |
+| `defaultContextWindow` | `128000` | Used only when nothing else knows the real value |
+| `retries` | `2` | Retries before the first chunk, for dropped connections and 5xx |
+
+## Commands and tools
+
+- `/sub2api [status|models|balance|recharge|help]`
+- Tools exposed to the agent: connection status, model list, balance
+
+## How it works
+
+The plugin registers one provider route (`sub2api`) and speaks the
+OpenAI-compatible protocol through `@dsh-ai-providers/openai-compatible`, so it
+inherits the harness's own transport behaviour: streaming, idle timeouts, context
+handling and reasoning efforts.
+
+Signing in is a two-part flow against the gateway's control API: authenticate,
+then ensure a key exists and belongs to a group. A key without a group is
+rejected by the gateway with `API key is not assigned to any group`, so the
+plugin treats an ungrouped key as one to replace rather than reuse — a login that
+looks successful and fails on the first message is the worst outcome available.
+
+Retries only happen **before the first streamed chunk**, so a partially shown
+answer is never repeated. A dropped connection, a 5xx, a rate limit or an empty
+response is retried; a 401, a quota rejection or a context overflow is returned
+immediately, because asking again cannot change those answers.
+
+## Errors you may see
+
+### `还没有登录 dsh-sub2api`
+
+The plugin refuses before sending anything, rather than letting a keyless request
+come back as `401 API key is required in Authorization header` — a message about
+credentials, for someone who simply has not signed in. Open Settings and sign in.
+
+### `the endpoint answered 502 Bad Gateway: Upstream service temporarily unavailable`
+
+This comes from the gateway, not the plugin: the account pool has no usable
+upstream for that model right now. Check the gateway log:
+
+```sh
+docker logs --since 1h sub2api | grep account_select_failed | tail -5
+```
+
+The counts in the log (`excluded`, `model_not_supported`, `runtime_blocked`) say
+which. Retrying cannot conjure capacity, so the plugin reports it instead.
+
+### A model shows 128k but should show more
+
+The gateway did not report a window and the model is not in the measured table.
+Fill it in from the panel, or run the measurement script above.
+
+## Development
+
+```sh
+npm install
+node scripts/link-host.mjs   # link the host packages an installed DSH provides
+npm test
+```
+
+Tests are offline: a fake gateway, a fake pay centre and a fake host, so no
+network and no credentials are needed.
+
+## License
+
+GPL-3.0-only. See [LICENSE](LICENSE).

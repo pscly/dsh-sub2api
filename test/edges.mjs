@@ -877,6 +877,40 @@ try {
   fail("保底模型范围", error);
 }
 
+console.log("\n[Z] 阶梯折扣与支付站一致");
+try {
+  const { multiplierFor, DEFAULT_RECHARGE_TIERS } = await import("../lib/constants.js");
+  const { resolveConfig } = await import("../lib/config.js");
+
+  // Read off the live recharge page: tiers = [{min_yuan:50,rate:0.4},
+  // {min_yuan:200,rate:0.35}], so 1/rate is the quota per yuan.
+  assert.deepEqual(
+    DEFAULT_RECHARGE_TIERS,
+    [{ minYuan: 200, multiplier: 2.86 }, { minYuan: 50, multiplier: 2.5 }],
+    "默认档位要反映支付站公示",
+  );
+
+  const cases = [[10, 2], [49, 2], [50, 2.5], [100, 2.5], [199, 2.5], [200, 2.86], [500, 2.86]];
+  for (const [amount, expected] of cases) {
+    assert.equal(multiplierFor(amount), expected, `¥${amount} 应为 ${expected} 倍`);
+  }
+
+  // A deployment that prices differently must be able to say so.
+  const custom = resolveConfig({ rechargeTiers: [{ minYuan: 100, multiplier: 3 }] });
+  assert.deepEqual(custom.rechargeTiers, [{ minYuan: 100, multiplier: 3 }]);
+  assert.equal(multiplierFor(150, custom.rechargeTiers), 3);
+
+  // Junk falls back to the documented default rather than pricing at zero.
+  assert.deepEqual(
+    resolveConfig({ rechargeTiers: "nope" }).rechargeTiers,
+    DEFAULT_RECHARGE_TIERS,
+  );
+
+  pass("阶梯折扣", "¥50 → 2.50，¥200 → 2.86，可配置");
+} catch (error) {
+  fail("阶梯折扣", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

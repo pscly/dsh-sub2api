@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.0
+
+- **The recharge discount is tiered, and the panel says so.** The pay centre
+  publishes "优惠 · 单笔越高单价越低" with `tiers = [{min_yuan: 50, rate: 0.4},
+  {min_yuan: 200, rate: 0.35}]`, read off the live recharge page — so 1/rate is
+  2.50× above ¥50 and 2.86× above ¥200, while a flat 2.00× still applies below.
+  The panel quoted the base rate for every amount, so a ¥200 top-up promised
+  ¥400 and credited ¥572.
+- Each amount tile now states what *that* amount credits, and the estimate names
+  the next threshold ("充到 ¥50.00 可享 2.50 倍，到账 ¥125.00") — a discount the
+  user cannot see is not a discount.
+- ¥200 is offered as a tile, because a tier boundary nobody can click is not a
+  tier.
+- The tiers are configuration (`rechargeTiers`), not constants: a self-hosted
+  deployment prices its own top-ups and the estimate has to match it.
+
 ## 0.14.2
 
 - **The built-in `deepseek-flash` is a fallback, not an override.** It used to be

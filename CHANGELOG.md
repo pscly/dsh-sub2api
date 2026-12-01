@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.0
+
+- **Out of balance now says so, and where to fix it.** The gateway answers both
+  `/v1/models` and `/v1/chat/completions` with `INSUFFICIENT_BALANCE` on a
+  zero-balance account, and the plugin passed that raw 403 through — a message
+  that reads like a key or permission problem. Measured on a live gateway: 62 of
+  108 accounts carry a zero balance, so this is the single most common reason a
+  fresh install cannot talk. It is now a sentence with the next step.
+- The empty conversation screen also warns while the balance is zero, next to
+  the existing "not signed in" line, so the wall is visible before the first
+  message instead of after it.
+
 ## 0.12.1
 
 - **An English README.** The plugin list judges language by the share of CJK

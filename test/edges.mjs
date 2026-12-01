@@ -702,6 +702,37 @@ try {
   fail("自建网关", error);
 }
 
+console.log("\n[V] 余额不足要告诉用户去充值，而不是抛原始错误码");
+try {
+  const { describeStreamFailure } = await import("../lib/adapter.js");
+
+  // This is the shape the gateway returns at zero balance, and it is the single
+  // most common reason a fresh install cannot talk.
+  const raw = {
+    code: "QUOTA",
+    status: 403,
+    message:
+      'the endpoint answered 403 Forbidden: {"code":"INSUFFICIENT_BALANCE","message":"Insufficient account balance"}',
+  };
+  const out = describeStreamFailure(raw, false, 0);
+  assert.equal(out.code, "QUOTA", `code=${out.code}`);
+  assert.match(String(out.message), /余额不足/, `消息：${out.message}`);
+  assert.match(String(out.message), /充值/, "必须指出下一步");
+  assert.match(String(out.message), /设置/, "要告诉用户去哪里");
+
+  // A quota error that arrives with no status still gets the same treatment.
+  const noStatus = describeStreamFailure(
+    { code: "QUOTA", message: '{"code":"INSUFFICIENT_BALANCE","message":"Insufficient account balance"}' },
+    false,
+    0,
+  );
+  assert.match(String(noStatus.message), /余额不足/);
+
+  pass("余额不足可操作", "原文被翻译成「去充值」");
+} catch (error) {
+  fail("余额不足文案", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

@@ -665,6 +665,43 @@ try {
   fail("未登录拦截", error);
 }
 
+console.log("\n[U] 自建网关：地址可换，没支付站时不留死链");
+try {
+  const { resolveConfig } = await import("../lib/config.js");
+
+  // Someone else's sub2api deployment: any host must be honoured.
+  assert.equal(
+    resolveConfig({ apiBase: "https://my-sub2api.example.com" }).apiBase,
+    "https://my-sub2api.example.com",
+    "自建网关地址要原样使用",
+  );
+  assert.equal(
+    resolveConfig({ apiBase: "https://my-sub2api.example.com/v1" }).apiBase,
+    "https://my-sub2api.example.com",
+    "尾部 /v1 要规范化掉",
+  );
+
+  // No pay centre: an explicit empty must stay empty, not fall back to ours.
+  // Falling back would send a self-hosted user to a payment page that cannot
+  // possibly know their account.
+  assert.equal(
+    resolveConfig({ apiBase: "https://my-sub2api.example.com", payBase: "" }).payBase,
+    "",
+    "明确留空就是没有支付站",
+  );
+  assert.equal(
+    resolveConfig({ apiBase: "https://my-sub2api.example.com", payBase: "   " }).payBase,
+    "",
+    "只有空白也算留空",
+  );
+  // Absent still means "use the gateway this plugin ships for".
+  assert.equal(resolveConfig({}).payBase, "https://pay.svpai.net");
+
+  pass("自建网关可用", "地址可换；无支付站时不会指向别人的支付页");
+} catch (error) {
+  fail("自建网关", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

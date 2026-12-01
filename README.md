@@ -1,6 +1,15 @@
 # dsh-sub2api
 
-**Psapi 官方 DSH 插件**：在 DeepSeek Harness 里接入 Psapi AI 网关（`sub.svpai.net`，网关内核为开源项目 [sub2api](https://github.com/Wei-Shaw/sub2api)），安装后即可开箱使用。
+在 DeepSeek Harness 里接入 [sub2api](https://github.com/Wei-Shaw/sub2api) 网关。装完填一次邮箱和密码就能用。
+
+**两种用法，同一个插件：**
+
+- **用 Psapi 公共网关** —— 默认就是 `sub.svpai.net`，装上直接登录，不用配任何东西。
+- **用你自己部署的 sub2api** —— 在设置里把「中转站地址」改成你的域名即可，其余功能完全一样（登录注册、自动建密钥、模型同步、余额、充值、兑换码）。
+
+> sub2api 本身是开源网关，很多人在自建。这个插件不绑定任何一家：登录、密钥、模型目录、余额和充值全部通过网关自己的接口完成，所以只要对方跑的是 sub2api，就能用。
+
+自建时如果没部署配套的支付站，把「充值地址」留空即可 —— 余额、模型、密钥这些照常工作，只是不显示充值入口。
 
 装完只需在 **设置 → dsh-sub2api** 填入一次邮箱和密码，其余全部自动完成：
 

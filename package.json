@@ -1,7 +1,7 @@
 {
   "name": "dsh-sub2api",
-  "version": "0.11.1",
-  "description": "Sub2API / Psapi provider for DeepSeek Harness (DSH): sign in with an email, the plugin creates its own API key, syncs the model catalogue, and keeps balance, usage and recharge in one panel",
+  "version": "0.12.0",
+  "description": "Sub2API provider for DeepSeek Harness (DSH): email sign-in, automatic API key and model provisioning, one panel for balance and recharge. Works with the hosted gateway or your own sub2api deployment",
   "type": "module",
   "license": "GPL-3.0-only",
   "main": "./lib/index.js",

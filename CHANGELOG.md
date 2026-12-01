@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0
+
+- **Works with any sub2api deployment, not just the one this plugin ships with.**
+  It always did technically — every call goes through the gateway's own API and
+  `apiBase` was configurable — but the README and the package description read
+  like a vendor plugin, which hid that from the people running their own
+  sub2api. Both now say so, and the self-hosted path is covered by tests.
+- **An explicit empty `payBase` now means "no pay centre", and stays empty.**
+  It used to fall back to the default payment page, which would have pointed a
+  self-hosted user at a page that cannot know their account. The panel hides the
+  recharge card and the recharge routes answer with a sentence instead of
+  building a link from nothing.
+
 ## 0.11.1
 
 - Discoverability. The package description and keywords now lead with the terms

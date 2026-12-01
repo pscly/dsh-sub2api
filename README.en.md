@@ -15,7 +15,7 @@ Connect a [sub2api](https://github.com/Wei-Shaw/sub2api) gateway to DeepSeek Har
 > that speaks sub2api will work.
 
 If your deployment has no pay centre, leave the recharge address empty — balance,
-models and keys keep working, and the recharge card simply does not appear.
+models, keys and redeem codes keep working, and online top-up controls simply do not appear.
 
 After installing, open **Settings → dsh-sub2api** and enter an email and password
 once. The rest is automatic:

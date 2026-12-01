@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0
+
+- **Redesigned DSH-native plugin UI across all frontend surfaces.**
+  - Replaced the five stacked accordions and double-nested model collapse with a top Account & Balance summary card plus a 4-tab segmented workspace (**Models / Recharge (or Redeem) / Key & Account / Diagnostics**) tailored to DSH's settings column and `--dsw-alias-*` light/dark tokens.
+  - Registered a custom gateway icon in `settings.section.icon` so `dsh-sub2api` matches DSH's native settings navigation rail.
+  - Unified styling across the login/register screen, shaped skeleton loader, host-missing recovery state, composer balance pill, empty-chat nudge, and opt-in sidebar card, with expandable/dismissible site announcements.
+- **Provider-scoped composer badge and empty-chat nudge.** Both `BalanceBadge` and `LoginNudge` now read DSH's session `modelSelection` projection and `modelDirectories` store, rendering only while the active conversation uses a `sub2api` model — switching to another provider hides them immediately and avoids unnecessary polling.
+- **Client-side UX fixes.**
+  - When `payBase` is empty (`canRecharge === false`), online payment controls are hidden across all surfaces while keeping the redeem-code tab accessible.
+  - Clicking "Re-order" on an expired recharge order now creates a fresh order instead of reopening the expired checkout URL, and checkout requests forward the active light/dark theme.
+  - Clicking the empty-chat nudge or sidebar card now jumps directly to **Settings → dsh-sub2api** (falling back to inline instructions on older hosts).
+  - Model search now matches `model.name` as well as `model.id`, context badges label `registry` sources (`参考`), and `SidebarCard` honours `showSidebarQuota`.
+
 ## 0.13.4
 
 - The "errors you may see" section is rewritten from what the code actually

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.2
+
+- `model_not_found` now names the model and points at the picker, instead of
+  letting the raw JSON through. Verified against the live gateway: asking for a
+  model outside the group returns
+  `Model "x" is not available for this group`, which the host keeps sending until
+  the user picks another.
+- **Two matchers were too wide and are now narrowed.** Probing them turned up a
+  real false positive: `model has no context length metadata` — a diagnostic, not
+  an overflow — was being answered with "start a new conversation". The rule now
+  only matches sentences an upstream uses when the *input* is too long, and a
+  regression test pins both traps.
+- Not changed, because measurement said so: a 2 MB request body and 30 concurrent
+  requests both succeed on the gateway, so neither needs a special message.
+
 ## 0.13.1
 
 - **Two more gateway failures now read as instructions.** Both were reproduced

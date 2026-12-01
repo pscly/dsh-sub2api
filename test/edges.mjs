@@ -760,6 +760,35 @@ try {
   assert.match(String(overflow.message), /新会话|更大的模型/, "要给出下一步");
   assert.doesNotMatch(String(overflow.message), /trace_id|\\"/, "不能把转义残留丢给用户");
 
+  // The model vanished from the group: either a refresh happened while a
+  // conversation still had it selected, or an allowlist removed it.
+  const gone = describeStreamFailure(
+    {
+      code: "INVALID_REQUEST", status: 400,
+      message: 'the endpoint answered 400: {"error":{"code":"model_not_found","message":"Model \\"no-such-model-xyz\\" is not available for this group"}}',
+    },
+    false, 0,
+  );
+  assert.equal(gone.code, "model_not_found", `code=${gone.code}`);
+  assert.match(String(gone.message), /no-such-model-xyz/, "要说出是哪个模型");
+  assert.match(String(gone.message), /选择器|刷新/, "要指出下一步");
+
+  // Guard against over-translation: an unrelated 400 must pass through.
+  const plain = { code: "INVALID_REQUEST", status: 400, message: "the endpoint answered 400: bad temperature" };
+  assert.equal(describeStreamFailure(plain, false, 0), plain, "无关的 400 不能被改写");
+
+  // Boundaries: strings that mention the words but describe a different
+  // failure must pass through. "model has no context length metadata" is a
+  // diagnostic, and answering it with "start a new conversation" is worse than
+  // saying nothing.
+  for (const trap of [
+    "the endpoint answered 400: invalid context_window field type",
+    "the endpoint answered 404: model has no context length metadata",
+  ]) {
+    const e = { code: "INVALID_REQUEST", status: 400, message: trap };
+    assert.equal(describeStreamFailure(e, false, 0), e, `不应改写：${trap}`);
+  }
+
   pass("分组失效与上下文超限都可读", "两种都指向具体动作");
 } catch (error) {
   fail("网关错误翻译", error);

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.2
+
+- **The credit estimate now uses the backend's arithmetic, not a rounded rate.**
+  `PayCenterService::calculateSubCreditedAmount` divides: `number_format(amount /
+  rate, 2)` with `rate` 0.35 above ¥200. Storing a rounded 2.86 credited ¥572 at
+  ¥200 where the backend credits ¥571.43, and ¥2,860 at ¥1,000 against ¥2,857.14.
+  Tiers now store `rate`, and both the panel and the library divide the same way.
+- `multiplier` is still accepted in configuration and converted to a rate, so an
+  existing profile keeps working.
+- A test pins the panel's inline copy of the rule against the library at nine
+  amounts, because the panel cannot import the host module and the two drifting
+  apart is exactly what a user would report as "my balance is off".
+
 ## 0.15.1
 
 - `screenshots.json` at the repository root, which is where storefronts now look

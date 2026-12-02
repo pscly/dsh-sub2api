@@ -879,26 +879,59 @@ try {
 
 console.log("\n[Z] 阶梯折扣与支付站一致");
 try {
-  const { multiplierFor, DEFAULT_RECHARGE_TIERS } = await import("../lib/constants.js");
+  const { creditFor, multiplierFor, DEFAULT_RECHARGE_TIERS } = await import("../lib/constants.js");
   const { resolveConfig } = await import("../lib/config.js");
 
   // Read off the live recharge page: tiers = [{min_yuan:50,rate:0.4},
   // {min_yuan:200,rate:0.35}], so 1/rate is the quota per yuan.
+  // Read from PayCenterService::subRechargeDiscountTiers — the same values the
+  // backend divides by, not a rounded multiplier.
   assert.deepEqual(
     DEFAULT_RECHARGE_TIERS,
-    [{ minYuan: 200, multiplier: 2.86 }, { minYuan: 50, multiplier: 2.5 }],
-    "默认档位要反映支付站公示",
+    [{ minYuan: 200, rate: 0.35 }, { minYuan: 50, rate: 0.4 }],
+    "默认档位要反映支付站后端配置",
   );
 
-  const cases = [[10, 2], [49, 2], [50, 2.5], [100, 2.5], [199, 2.5], [200, 2.86], [500, 2.86]];
-  for (const [amount, expected] of cases) {
-    assert.equal(multiplierFor(amount), expected, `¥${amount} 应为 ${expected} 倍`);
+  // Backend: number_format(amount / rate, 2). These are its numbers.
+  const creditCases = [
+    [10, 20], [49, 98], [50, 125], [100, 250],
+    [199, 497.5], [200, 571.43], [500, 1428.57], [1000, 2857.14],
+  ];
+  for (const [amount, expected] of creditCases) {
+    assert.equal(creditFor(amount), expected, `¥${amount} 应到账 ${expected}`);
+  }
+  assert.equal(multiplierFor(200).toFixed(3), "2.857", "¥200 实际是 2.857 倍");
+
+  // The panel reimplements this rule inline, because it cannot import the host's
+  // module. The two must agree at every boundary — a half-yuan disagreement
+  // between the estimate and the charge is exactly what a user reports.
+  const panelCreditAt = (yuan, tiers, base) => {
+    const n = Number(yuan);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    for (const t of tiers) {
+      const min = Number(t?.minYuan), rate = Number(t?.rate);
+      if (Number.isFinite(min) && Number.isFinite(rate) && rate > 0 && n >= min) {
+        return Math.round((n / rate) * 100) / 100;
+      }
+    }
+    return Math.round(n * base * 100) / 100;
+  };
+  for (const amount of [10, 20, 49, 50, 100, 199, 200, 500, 1000]) {
+    assert.equal(
+      panelCreditAt(amount, DEFAULT_RECHARGE_TIERS, 2),
+      creditFor(amount),
+      `¥${amount} 面板与后端必须一致`,
+    );
   }
 
   // A deployment that prices differently must be able to say so.
-  const custom = resolveConfig({ rechargeTiers: [{ minYuan: 100, multiplier: 3 }] });
-  assert.deepEqual(custom.rechargeTiers, [{ minYuan: 100, multiplier: 3 }]);
-  assert.equal(multiplierFor(150, custom.rechargeTiers), 3);
+  const custom = resolveConfig({ rechargeTiers: [{ minYuan: 100, rate: 0.25 }] });
+  assert.deepEqual(custom.rechargeTiers, [{ minYuan: 100, rate: 0.25 }]);
+  assert.equal(creditFor(150, custom.rechargeTiers), 600, "自定义档：150/0.25");
+
+  // An older config that stored a multiplier still works: it converts to a rate.
+  const legacy = resolveConfig({ rechargeTiers: [{ minYuan: 100, multiplier: 4 }] });
+  assert.equal(Math.round(legacy.rechargeTiers[0].rate * 100) / 100, 0.25);
 
   // Junk falls back to the documented default rather than pricing at zero.
   assert.deepEqual(
@@ -906,7 +939,7 @@ try {
     DEFAULT_RECHARGE_TIERS,
   );
 
-  pass("阶梯折扣", "¥50 → 2.50，¥200 → 2.86，可配置");
+  pass("阶梯折扣", "¥200 到账 571.43，与后端 rate 同口径");
 } catch (error) {
   fail("阶梯折扣", error);
 }

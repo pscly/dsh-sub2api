@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.0
+
+- **The recharge estimate reads the pay centre's own price table.** The pay page
+  renders `var rate = 2` and `var tiers = [{"min_yuan":50,"rate":0.4}, …]` as JS
+  literals — that is what drives the number the user sees while paying. Keeping a
+  copy as constants meant the panel drifted the moment an operator edited
+  `recharge_discount_tiers`; that drift is exactly how the ¥400-against-¥572
+  estimate happened. It now parses the page (cached an hour) and falls back to the
+  configured values on any failure.
+- The preset amount tiles come from the page as well, so a tile is always an
+  amount the payment form accepts.
+- Verified against the live page: `source: live`, tiers `[{200, 0.35}, {50, 0.4}]`,
+  presets `[10, 20, 50, 100, 200, 500]` — the same numbers as the backend's
+  `PayCenterService::subRechargeDiscountTiers`.
+
 ## 0.15.3
 
 - **The default-model step no longer points at a model the gateway does not

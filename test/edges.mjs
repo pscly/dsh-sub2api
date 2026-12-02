@@ -976,6 +976,50 @@ try {
   fail("阶梯折扣", error);
 }
 
+console.log("\n[AA] 从支付页读真实价格表");
+try {
+  const { parsePayPricing } = await import("../lib/pay.js");
+
+  // The exact literals the pay centre renders, captured from a live page.
+  const html = `
+    <script>
+      var rate = 2;
+      var tiers = [{"min_yuan":50,"rate":0.4},{"min_yuan":200,"rate":0.35}];
+    </script>
+    <button data-amount="10">¥10</button>
+    <button data-amount="20">¥20</button>
+    <button data-amount="50">¥50</button>
+    <button data-amount="200">¥200</button>
+  `;
+  const parsed = parsePayPricing(html);
+  assert.equal(parsed.multiplier, 2);
+  assert.deepEqual(parsed.tiers, [
+    { minYuan: 200, rate: 0.35 },
+    { minYuan: 50, rate: 0.4 },
+  ], "档位按金额从高到低排，与后端取最大命中档一致");
+  assert.deepEqual(parsed.presets, [10, 20, 50, 200]);
+
+  // A page with no price table must not invent one.
+  assert.equal(parsePayPricing("<html>nothing here</html>"), undefined);
+
+  // A broken tiers literal still yields the multiplier, so the panel degrades to
+  // a flat estimate instead of failing the tab.
+  const broken = parsePayPricing('<script>var rate = 2.5; var tiers = [oops;</script>');
+  assert.equal(broken.multiplier, 2.5);
+  assert.deepEqual(broken.tiers, []);
+
+  // Junk tiers are dropped rather than trusted: rate above 1 would mean paying
+  // more than you get.
+  const junk = parsePayPricing(
+    '<script>var rate = 2; var tiers = [{"min_yuan":50,"rate":1.5},{"min_yuan":100,"rate":0.3}];</script>',
+  );
+  assert.deepEqual(junk.tiers, [{ minYuan: 100, rate: 0.3 }]);
+
+  pass("支付页价格表可解析", "档位、倍率、预设金额；坏数据降级");
+} catch (error) {
+  fail("支付页价格表", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

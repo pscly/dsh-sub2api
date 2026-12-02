@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1
+
+- `screenshots.json` at the repository root, which is where storefronts now look
+  for an entry's images. Paths are relative, so renaming a file breaks here where
+  it can be fixed rather than silently on someone else's site.
+
 ## 0.15.0
 
 - **The recharge discount is tiered, and the panel says so.** The pay centre

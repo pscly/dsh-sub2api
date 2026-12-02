@@ -434,7 +434,39 @@ try {
   const third = makeHost({ provider: "sub2api", model: "deepseek-flash" });
   await new Promise((resolve) => setTimeout(resolve, 120));
   assert.deepEqual(third.saved, [], "已经是 sub2api 时无需写入");
-  pass("默认模型只切换一次", "首次写入，之后不再打扰");
+
+  // A self-hosted gateway that serves a catalogue without `deepseek-flash`:
+  // pointing the host's default at a model this gateway does not have would
+  // 404 on the user's first message, so it must not be adopted.
+  const { writeFile } = await import("node:fs/promises");
+  const cache = join(dir, "models-hosted.json");
+  await writeFile(cache, JSON.stringify({
+    base: "http://127.0.0.1:1",
+    fetchedAt: Date.now(),
+    models: [{ id: "glm-5.3", name: "glm-5.3" }],
+  }));
+
+  const savedHosted = [];
+  const hosted = createFakeHost();
+  hosted.services.set("credentials", createFakeCredentials());
+  hosted.services.set("agentDefaultModel", {
+    currentSelection: () => ({ provider: "deepseek", model: "deepseek-chat" }),
+    saveSelection: async (next) => { savedHosted.push(next); },
+  });
+  apply(hosted.ctx, {
+    apiBase: "http://127.0.0.1:1",
+    payBase: "http://127.0.0.1:1",
+    panelPath: join(dir, "panel-hosted.json"),
+    modelsCachePath: cache,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.deepEqual(
+    savedHosted,
+    [],
+    "网关不提供 deepseek-flash 时，不能把默认模型指向它",
+  );
+
+  pass("默认模型只切换一次", "首次写入，之后不再打扰；网关没有该模型时不写");
 } catch (error) {
   fail("默认模型切换", error);
 }

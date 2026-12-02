@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.3
+
+- **The default-model step no longer points at a model the gateway does not
+  serve.** It unconditionally set `sub2api/deepseek-flash` on first run, which is
+  right for the zero-balance install it was written for, but on a self-hosted
+  gateway whose catalogue has no such model the user's first message would fail
+  with a 404. It now checks the catalogue (reading the cache on disk first, so a
+  restart does not mistake "not loaded yet" for "not served") and skips the
+  switch when the model is unavailable.
+
 ## 0.15.2
 
 - **The credit estimate now uses the backend's arithmetic, not a rounded rate.**

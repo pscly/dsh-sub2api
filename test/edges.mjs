@@ -997,6 +997,47 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AB] gpt-6 也有思考档位，且不提供上游拒绝的档");
+try {
+  const { effortsFor, REASONING_HINTS } = await import("../lib/constants.js");
+
+  // The family was missing from the hint list entirely, so gpt-6.2-sol had no
+  // effort selector at all while gpt-5 did.
+  assert.ok(REASONING_HINTS.includes("gpt-6"), "gpt-6 家族要能出档位");
+
+  // Probed live: sending `minimal` to gpt-6.2-sol answers
+  //   'gpt-6.2-sol does not support reasoning effort "minimal";
+  //    use low, medium, high, xhigh or max'
+  // and then refuses to reply. Offering that level breaks the send button.
+  const sol = effortsFor("gpt-6.2-sol").map((e) => e.id);
+  assert.deepEqual(sol, ["low", "medium", "high", "xhigh", "max"]);
+  assert.ok(!sol.includes("minimal"), "gpt-6.2 不能给 minimal");
+
+  assert.deepEqual(
+    effortsFor("gpt-6.1-terra").map((e) => e.id),
+    ["low", "medium", "high", "xhigh", "max"],
+  );
+
+  // Families that do accept it keep the four-level ladder they had.
+  assert.deepEqual(
+    effortsFor("gpt-6-sol").map((e) => e.id),
+    ["minimal", "low", "medium", "high"],
+  );
+  assert.deepEqual(
+    effortsFor("deepseek-v4.1-flash").map((e) => e.id),
+    ["minimal", "low", "medium", "high"],
+  );
+
+  // Every level must carry the exact field the upstream reads.
+  for (const effort of effortsFor("gpt-6.2-sol")) {
+    assert.equal(effort.body.reasoning_effort, effort.id);
+  }
+
+  pass("思考档位按家族分流", "gpt-6.2/6.1 去掉 minimal，其余不变");
+} catch (error) {
+  fail("思考档位", error);
+}
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

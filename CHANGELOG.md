@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.3
+
+- **The gpt-6 family had no thinking-level selector at all.** The hint list only
+  named `gpt-5`, so `gpt-6.2-sol` and five siblings came out flat while gpt-5.6
+  had four levels. `gpt-6` is now in the list.
+- **Levels are per family, because they do not agree.** Probed against the
+  gateway: sending `minimal` to `gpt-6.2-sol` answers
+  `does not support reasoning effort "minimal"; use low, medium, high, xhigh or max`
+  and then refuses to reply at all. Reusing one ladder would have handed those
+  models a level that breaks the send button the first time it is used.
+  `gpt-6.2` and `gpt-6.1` now get low/medium/high/xhigh/max; everything else keeps
+  the four levels it had.
+
 ## 0.16.2
 
 - The hosted tier is 2.4x above ¥100, not 1.2x. Read off the pay page: `rate`

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.2
+
+- The hosted tier is 2.4x above ¥100, not 1.2x. Read off the pay page: `rate`
+  0.4166667, so ¥100 credits ¥240 and ¥200 credits ¥480 — the figure the operator
+  meant the first time. Below ¥100 the base 2.0x still applies.
+
 ## 0.16.1
 
 - **"余额不足" no longer tells a funded account to top up.** The gateway reserves

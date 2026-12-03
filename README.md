@@ -228,7 +228,7 @@ Agent 工具（只读）：`sub2api_status`、`sub2api_models`。模型可以回
 | `contextWindow` | 逐模型解析 | 强制覆盖**所有**模型的上下文窗口 |
 | `defaultContextWindow` | 128000 | 上游未声明时的兜底值 |
 | `rechargeMultiplier` | 2 | 基础档每 1 元到账多少额度，用作支付页价格表不可用时的预估 |
-| `rechargeTiers` | `[{minYuan: 100, rate: 0.45}]` | 自定义兜底阶梯。`minYuan` 是含起点的本金门槛，`rate` 是折扣系数 |
+| `rechargeTiers` | `[{minYuan: 100, rate: 0.4166667}]` | 兜底阶梯（优先读支付页实时值）。`minYuan` 是含起点的本金门槛，`rate` 是成本系数，到账 = 本金 / rate；0.4166667 即 2.4 倍 |
 | `showSidebarQuota` | false | 侧边栏余额卡片 |
 | `autoProvision` | true | 登录后自动建 Key |
 | `announceToAgent` | true | 向 agent 注入插件说明 |

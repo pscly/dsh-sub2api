@@ -917,19 +917,19 @@ try {
   // The hosted default is keyed by the requested principal in yuan.
   assert.deepEqual(
     DEFAULT_RECHARGE_TIERS,
-    [{ minYuan: 100, rate: 0.8333333 }],
+    [{ minYuan: 100, rate: 0.4166667 }],
     "默认档位要反映支付站后端配置",
   );
 
   // Backend: number_format(amount / rate, 2). These are its numbers.
   const creditCases = [
-    [10, 20], [50, 100], [99.99, 199.98], [100, 120], [100.01, 120.01],
-    [110, 132], [199, 238.8], [200, 240], [500, 600], [1000, 1200],
+    [10, 20], [50, 100], [99.99, 199.98], [100, 240], [100.01, 240.02],
+    [110, 264], [199, 477.6], [200, 480], [500, 1200], [1000, 2400],
   ];
   for (const [amount, expected] of creditCases) {
     assert.equal(creditFor(amount), expected, `¥${amount} 应到账 ${expected}`);
   }
-  assert.equal(multiplierFor(200).toFixed(3), "1.200", "仅展示时约取倍率");
+  assert.equal(multiplierFor(200).toFixed(3), "2.400", "仅展示时约取倍率");
   assert.equal(multiplierFor(50).toFixed(3), "2.000", "100 元以下仍是基础倍率");
 
   // A deployment that prices differently must be able to say so.

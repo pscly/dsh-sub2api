@@ -255,11 +255,11 @@ function rechargeFixture(state, onRecharge) {
 }
 
 console.log("\n[client] 充值金额与实际到账预估");
-const pricing = { rechargeMultiplier: 2, rechargeTiers: [{ minYuan: 100, rate: 0.8333333 }] };
+const pricing = { rechargeMultiplier: 2, rechargeTiers: [{ minYuan: 100, rate: 0.4166667 }] };
 try {
   const tab = rechargeFixture(pricing);
   tab.render();
-  for (const [yuan, expected] of [[50, "¥100.00"], [100, "¥120.00"], [200, "¥240.00"]]) {
+  for (const [yuan, expected] of [[50, "¥100.00"], [100, "¥240.00"], [200, "¥480.00"]]) {
     const tile = tab.tile(yuan);
     assert.equal(tile.children[1].children[0], `得 ${expected}`);
     tile.props.onClick();

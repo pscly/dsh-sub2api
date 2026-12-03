@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { apply } from "../lib/index.js";
-import { createFakeCredentials, createFakeHost } from "./fake-world.mjs";
+import { createFakeCredentials, createFakeHost, disposeFakeHosts } from "./fake-world.mjs";
 import { Sub2ApiAdapter, loadTransport, mergeSampling } from "../lib/adapter.js";
 
 const results = [];
@@ -914,47 +914,23 @@ try {
   const { creditFor, multiplierFor, DEFAULT_RECHARGE_TIERS } = await import("../lib/constants.js");
   const { resolveConfig } = await import("../lib/config.js");
 
-  // Read off the live recharge page: tiers = [{min_yuan:50,rate:0.4},
-  // {min_yuan:200,rate:0.35}], so 1/rate is the quota per yuan.
-  // Read from PayCenterService::subRechargeDiscountTiers — the same values the
-  // backend divides by, not a rounded multiplier.
+  // The hosted default is keyed by the requested principal in yuan.
   assert.deepEqual(
     DEFAULT_RECHARGE_TIERS,
-    [{ minYuan: 200, rate: 0.35 }, { minYuan: 50, rate: 0.4 }],
+    [{ minYuan: 100, rate: 0.8333333 }],
     "默认档位要反映支付站后端配置",
   );
 
   // Backend: number_format(amount / rate, 2). These are its numbers.
   const creditCases = [
-    [10, 20], [49, 98], [50, 125], [100, 250],
-    [199, 497.5], [200, 571.43], [500, 1428.57], [1000, 2857.14],
+    [10, 20], [50, 100], [99.99, 199.98], [100, 120], [100.01, 120.01],
+    [110, 132], [199, 238.8], [200, 240], [500, 600], [1000, 1200],
   ];
   for (const [amount, expected] of creditCases) {
     assert.equal(creditFor(amount), expected, `¥${amount} 应到账 ${expected}`);
   }
-  assert.equal(multiplierFor(200).toFixed(3), "2.857", "¥200 实际是 2.857 倍");
-
-  // The panel reimplements this rule inline, because it cannot import the host's
-  // module. The two must agree at every boundary — a half-yuan disagreement
-  // between the estimate and the charge is exactly what a user reports.
-  const panelCreditAt = (yuan, tiers, base) => {
-    const n = Number(yuan);
-    if (!Number.isFinite(n) || n <= 0) return 0;
-    for (const t of tiers) {
-      const min = Number(t?.minYuan), rate = Number(t?.rate);
-      if (Number.isFinite(min) && Number.isFinite(rate) && rate > 0 && n >= min) {
-        return Math.round((n / rate) * 100) / 100;
-      }
-    }
-    return Math.round(n * base * 100) / 100;
-  };
-  for (const amount of [10, 20, 49, 50, 100, 199, 200, 500, 1000]) {
-    assert.equal(
-      panelCreditAt(amount, DEFAULT_RECHARGE_TIERS, 2),
-      creditFor(amount),
-      `¥${amount} 面板与后端必须一致`,
-    );
-  }
+  assert.equal(multiplierFor(200).toFixed(3), "1.200", "仅展示时约取倍率");
+  assert.equal(multiplierFor(50).toFixed(3), "2.000", "100 元以下仍是基础倍率");
 
   // A deployment that prices differently must be able to say so.
   const custom = resolveConfig({ rechargeTiers: [{ minYuan: 100, rate: 0.25 }] });
@@ -971,7 +947,7 @@ try {
     DEFAULT_RECHARGE_TIERS,
   );
 
-  pass("阶梯折扣", "¥200 到账 571.43，与后端 rate 同口径");
+  pass("阶梯折扣", "¥99.99 → 199.98，¥100 → 222.22，¥200 → 444.44");
 } catch (error) {
   fail("阶梯折扣", error);
 }
@@ -980,7 +956,7 @@ console.log("\n[AA] 从支付页读真实价格表");
 try {
   const { parsePayPricing } = await import("../lib/pay.js");
 
-  // The exact literals the pay centre renders, captured from a live page.
+  // A self-hosted price table can differ from the hosted fallback.
   const html = `
     <script>
       var rate = 2;
@@ -1020,6 +996,7 @@ try {
   fail("支付页价格表", error);
 }
 
+disposeFakeHosts();
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

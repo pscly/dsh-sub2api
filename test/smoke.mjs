@@ -14,6 +14,7 @@ import { apply } from "../lib/index.js";
 import {
   createFakeCredentials,
   createFakeHost,
+  disposeFakeHosts,
   startFakePayCenter,
   startFakeSub2Api,
   startRouteHarness,
@@ -45,7 +46,8 @@ const chatHooks = { onChatBody: (body) => { lastChatBody = body; }, dropChatTime
 let lastChatBody;
 const sub2api = startFakeSub2Api(chatHooks);
 const sub2apiBase = await sub2api.listen();
-const payCenter = startFakePayCenter({ sub2apiBase });
+let lastOrderBody;
+const payCenter = startFakePayCenter({ sub2apiBase, onOrder: (body) => { lastOrderBody = body; } });
 const payBase = await payCenter.listen();
 
 const host = createFakeHost();
@@ -396,7 +398,14 @@ try {
 
   const order = await json(harness.base, "/api/sub2api/recharge", { amountYuan: 10 });
   assert.equal(order.multiplier, 2, "下单响应也带倍率");
-  pass("额度按人民币计价，倍率来自配置");
+  const pricing = await json(harness.base, "/api/sub2api/recharge/pricing", {});
+  assert.equal(pricing.source, "live");
+  assert.deepEqual(pricing.tiers, [{ minYuan: 100, rate: 0.45 }]);
+  const discounted = await json(harness.base, "/api/sub2api/recharge", { amountYuan: 100 });
+  assert.equal(lastOrderBody.amount_yuan, "100.00", "只提交本金");
+  assert.equal(discounted.multiplier.toFixed(3), "2.222");
+  await assert.rejects(json(harness.base, "/api/sub2api/recharge", { amountYuan: 99.999 }), /小数/);
+  pass("按本金下单，折扣来自支付页，超出分精度不下单");
 } catch (error) {
   fail("额度单位", error);
 }
@@ -534,6 +543,7 @@ try {
   fail("登出", error);
 }
 
+disposeFakeHosts();
 await rm(cachePath, { force: true });
 await harness.close();
 await sub2api.close();

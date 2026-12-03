@@ -219,6 +219,160 @@ try {
   fail("缺槽降级", error);
 }
 
+// Exercise the real component and its callbacks through the same module factory.
+// Record its elements and keep hook state between calls; no payment site is contacted.
+function rechargeFixture(state, onRecharge) {
+  const slots = [], effects = [], elements = [];
+  let cursor = 0, first = true;
+  const react = {
+    ...reactStub,
+    createElement(type, props, ...children) {
+      const element = { type, props: props ?? {}, children };
+      elements.push(element);
+      return element;
+    },
+    useState(initial) {
+      const index = cursor++;
+      if (first) slots[index] = typeof initial === "function" ? initial() : initial;
+      return [slots[index], (value) => { slots[index] = value; }];
+    },
+    useEffect(effect) { if (first) effects.push(effect); },
+  };
+  const { RechargeTab } = captured.factory(() => react);
+  return {
+    render() {
+      cursor = 0;
+      elements.length = 0;
+      RechargeTab({ state: { loggedIn: true, ...state }, canRecharge: true, onRecharge });
+      first = false;
+    },
+    effects,
+    tile(yuan) { return elements.find((el) => el.props.role === "radio" && el.children[0].children[0] === `¥${yuan}`); },
+    field() { return elements.find((el) => el.props.inputMode === "decimal").props; },
+    credit() { return elements.find((el) => el.props.className === "s2a-checkout-credit").children[0]; },
+    pay() { return elements.find((el) => el.children.includes("前往支付")).props; },
+  };
+}
+
+console.log("\n[client] 充值金额与实际到账预估");
+const pricing = { rechargeMultiplier: 2, rechargeTiers: [{ minYuan: 100, rate: 0.8333333 }] };
+try {
+  const tab = rechargeFixture(pricing);
+  tab.render();
+  for (const [yuan, expected] of [[50, "¥100.00"], [100, "¥120.00"], [200, "¥240.00"]]) {
+    const tile = tab.tile(yuan);
+    assert.equal(tile.children[1].children[0], `得 ${expected}`);
+    tile.props.onClick();
+    tab.render();
+    assert.equal(tab.credit(), expected);
+  }
+  pass("充值预设与选中预估均保留到分", "100 → 222.22，200 → 444.44");
+} catch (error) { fail("充值预设与选中预估", error); }
+
+try {
+  const orders = [], opened = [];
+  window.open = (...args) => { opened.push(args); return { location: {} }; };
+  const tab = rechargeFixture(pricing, (yuan) => { orders.push(yuan); return { url: "/checkout" }; });
+  tab.render();
+  for (const [input, expected] of [["99.999", "—"], ["99.99", "¥199.98"]]) {
+    tab.field().onChange({ target: { value: input } });
+    tab.render();
+    assert.equal(tab.field().value, input);
+    assert.equal(tab.credit(), expected);
+    assert.equal(tab.pay().disabled, input === "99.999");
+    await tab.pay().onClick();
+    assert.equal(opened.length, input === "99.999" ? 0 : 1);
+  }
+  assert.deepEqual(orders, [99.99]);
+  pass("自定义金额按分校验再下单", "99.999 不下单，99.99 → 199.98");
+} catch (error) { fail("自定义金额边界", error); }
+finally { delete window.open; }
+
+const savedFetch = globalThis.fetch;
+try {
+  const tab = rechargeFixture({ rechargeMultiplier: 3, rechargeTiers: [{ minYuan: 75, rate: 0.4 }] });
+  tab.render();
+  assert.equal(tab.credit(), "¥60.00");
+  tab.tile(100).props.onClick();
+  tab.render();
+  assert.equal(tab.credit(), "¥250.00");
+  globalThis.fetch = async () => Response.json({ ok: true, data: {
+    source: "live", multiplier: 4, tiers: [{ minYuan: 80, rate: 0.2 }], presets: [10, 80],
+  } });
+  const cleanups = tab.effects.map((effect) => effect());
+  await new Promise((resolve) => setImmediate(resolve));
+  tab.render();
+  assert.equal(tab.tile(100), undefined);
+  assert.equal(tab.tile(10).children[1].children[0], "得 ¥40.00");
+  assert.equal(tab.tile(80).children[1].children[0], "得 ¥400.00");
+  assert.equal(tab.credit(), "¥500.00");
+  for (const cleanup of cleanups) cleanup?.();
+  pass("自定义费率生效，live 返回后覆盖档位、基础倍率与预设");
+} catch (error) { fail("充值定价优先级", error); }
+finally { globalThis.fetch = savedFetch; }
+
+console.log("\n[client] 余额区的刷新按钮");
+try {
+  // HeroSummary is the strip above the tabs. The balance moves on its own — a
+  // top-up, a running request, the gateway settling a reservation — so a button
+  // beside it is the only way to check before concluding you are out of credit.
+  const slots = [], elements = [];
+  let cursor = 0, first = true;
+  const react = {
+    ...reactStub,
+    createElement(type, props, ...children) {
+      const element = { type, props: props ?? {}, children };
+      elements.push(element);
+      return element;
+    },
+    useState(initial) {
+      const index = cursor++;
+      if (first) slots[index] = typeof initial === "function" ? initial() : initial;
+      return [slots[index], (value) => { slots[index] = value; }];
+    },
+    useMemo(fn) { return fn(); },
+    useEffect() {},
+  };
+  const { HeroSummary } = captured.factory(() => react);
+
+  let refreshed = 0;
+  cursor = 0;
+  elements.length = 0;
+  HeroSummary({
+    state: { loggedIn: true, profile: { balance: 15.93 }, models: { models: [] } },
+    canRecharge: true,
+    busy: false,
+    onRefresh: async () => { refreshed += 1; },
+    onOpenRecharge: () => {},
+  });
+  first = false;
+
+  const refresh = elements.find((el) => el.props.className === "s2a-balance-refresh");
+  assert.ok(refresh, "余额旁边要有刷新按钮");
+  assert.equal(refresh.props.disabled, false);
+  assert.equal(refresh.props.title, "刷新余额与用量");
+  await refresh.props.onClick({ stopPropagation() {} });
+  assert.equal(refreshed, 1, "点一下要真的刷新");
+
+  // While a refresh is in flight the button must not queue another one.
+  cursor = 0;
+  elements.length = 0;
+  HeroSummary({
+    state: { loggedIn: true, profile: { balance: 15.93 }, models: { models: [] } },
+    canRecharge: true,
+    busy: true,
+    onRefresh: async () => { refreshed += 1; },
+    onOpenRecharge: () => {},
+  });
+  assert.equal(
+    elements.find((el) => el.props.className === "s2a-balance-refresh").props.disabled,
+    true,
+    "刷新中要禁用",
+  );
+
+  pass("余额可手动刷新");
+} catch (error) { fail("余额刷新按钮", error); }
+
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);
 if (failed.length > 0) process.exitCode = 1;

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.16.1
+
+- **"余额不足" no longer tells a funded account to top up.** The gateway reserves
+  an estimate before running a request and rejects when `balance - inflight <
+  estimate`, which arrives as the same `INSUFFICIENT_BALANCE` code an empty
+  account produces. Seen live: balance 15.94, 12.86 already held by requests in
+  flight, a 6.26 estimate — rejected, and the old message said "top up" to someone
+  holding fifteen yuan. The message now reads the last balance the panel saw and
+  explains the reservation case.
+- A refresh button beside the balance, because the number moves on its own — a
+  top-up, a running request, the gateway settling — and the user looks at it
+  exactly when they suspect they are out.
+- Recharge tiers follow the pay centre's current table: 100 yuan and above credits
+  1.2x.
+
+## 0.16.1
+
+- The hosted fallback quotes 50% below ¥100 and 45% from ¥100, based on the requested principal. For example, ¥100 credits ¥222.22 and ¥200 credits ¥444.44. Preset tiles retain the cents. The live pay-centre table and custom fallback tiers are still supported.
+
 ## 0.16.0
 
 - **The recharge estimate reads the pay centre's own price table.** The pay page

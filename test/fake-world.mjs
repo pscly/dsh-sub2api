@@ -308,7 +308,7 @@ export function startFakeSub2Api(hooks = {}) {
  * Fake pay centre. Mirrors the real one's contract: the embedded page needs
  * `user_id` + `token` (validated against sub2api) and the POST needs the CSRF
  * cookie echoed in `X-XSRF-TOKEN`.
- * @param {{sub2apiBase: string}} options
+ * @param {{sub2apiBase: string, onOrder?: (body: object) => void}} options
  */
 export function startFakePayCenter(options) {
   let counter = 0;
@@ -337,7 +337,7 @@ export function startFakePayCenter(options) {
           `pay_center_session=sess-${counter}; Path=/; HttpOnly`,
         ],
       });
-      res.end("<html><body><form method=post>充值</form></body></html>");
+      res.end('<html><body><script>var rate = 2; var tiers = [{"min_yuan":100,"rate":0.45}];</script><form method=post>充值</form></body></html>');
       return undefined;
     }
 
@@ -347,6 +347,7 @@ export function startFakePayCenter(options) {
       const userId = String(body.user_id ?? "");
       const token = String(body.token ?? "");
       if (userId === "" || token === "") return sendHtml(res, 403, "缺少 Sub2API 用户上下文");
+      options.onOrder?.(body);
       const amount = Number(body.amount_yuan);
       if (!Number.isFinite(amount) || amount <= 0) return sendHtml(res, 302, "bad amount");
 
@@ -426,11 +427,21 @@ export function createFakeCredentials() {
   };
 }
 
+const hostDisposers = [];
+
+/** Unmount each test host before ending a suite, including its polling timers. */
+export function disposeFakeHosts() {
+  for (const disposers of hostDisposers.splice(0)) {
+    for (const dispose of disposers.splice(0).reverse()) dispose();
+  }
+}
+
 /** A minimal host context: only the services this plugin touches. */
 export function createFakeHost() {
   const services = new Map();
   const registered = { providers: [], adapters: [], routes: [], tools: [], sections: [], discoveries: [], replaced: [], pending: [] };
   const disposers = [];
+  hostDisposers.push(disposers);
   /** Injection callbacks waiting for a service that has not been provided yet. */
   const pendingInjections = [];
   /** Callbacks registered through the fake setInterval. */

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.28
+
+- **Measuring a large-window model no longer fails outright.** The panel's measurement
+  aborted on any 5xx, and a proxy in front of the gateway answers 502 for a body it will
+  not carry — which is the normal outcome once the probe grows large. Measured live:
+  `gpt-6.2-sol` returned `上游不可用（HTTP 502）` and nothing was written; with the fix the
+  same call returns 786,432 from 7 probes, a conservative lower bound against its real
+  950,272.
+- A 5xx only becomes a bracket when a smaller rung already answered. With nothing
+  accepted there is no evidence the route works, so it stays a hard failure rather than
+  reporting a measurement of zero.
+
 ## 0.16.27
 
 - **A hand-edited panel file can no longer put junk in the allowlist or promise an absurd

@@ -997,6 +997,37 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AR] 测量时链路承载不了，要给出下界而不是整体失败");
+try {
+  const { measureContext } = await import("../lib/sub2api/measure.js");
+
+  let call = 0;
+  const realFetch = globalThis.fetch;
+  // Small rungs answer, then the path starts refusing with a 502 — measured live: a
+  // proxy in front of the gateway answers 502 for a body it will not carry, which is
+  // precisely what a large-window measurement runs into. Before this it aborted the run.
+  globalThis.fetch = async (url, init) => {
+    call += 1;
+    const sent = JSON.parse(init.body).messages[0].content.length / 2;
+    if (sent > 300_000) return new Response("<html>502</html>", { status: 502 });
+    return new Response(JSON.stringify({ ok: true, choices: [] }), { status: 200 });
+  };
+  const ok = await measureContext({ apiBase: "https://x", apiKey: "k", model: "big" });
+  assert.ok(ok.contextWindow > 0, `应给出下界，实际 ${ok.contextWindow}`);
+  assert.ok(ok.contextWindow <= 400_000, `下界不能超过被拒的档位：${ok.contextWindow}`);
+
+  // With nothing accepted, a 5xx is still a hard failure: there is no evidence the route
+  // works at all, and reporting "measured: 0" would be a lie.
+  globalThis.fetch = async () => new Response("<html>502</html>", { status: 502 });
+  const broken = await measureContext({ apiBase: "https://x", apiKey: "k", model: "dead" })
+    .then(() => "意外成功")
+    .catch((error) => error);
+  assert.match(String(broken.message ?? broken), /上游不可用|没有测出/, `首档就 5xx 应报错：${broken}`);
+
+  globalThis.fetch = realFetch;
+  pass("测量抗 5xx", "有成功档位时给下界，首档失败才报错");
+} catch (error) { fail("测量抗 5xx", error); }
+
 console.log("\n[AQ] 面板状态文件被改坏了也不能当真");
 try {
   const { writeFile, mkdtemp } = await import("node:fs/promises");

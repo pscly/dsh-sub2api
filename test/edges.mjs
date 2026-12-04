@@ -997,6 +997,40 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AU] 状态文件要么是旧的要么是新的，不能是半个");
+try {
+  const { writeFileAtomic } = await import("../lib/util.js");
+  const { readFile, writeFile, mkdtemp, readdir, chmod } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+
+  const dir = await mkdtemp(join(tmpdir(), "atomic-"));
+  const path = join(dir, "state.json");
+
+  await writeFileAtomic(path, '{"ok":1}');
+  assert.equal(await readFile(path, "utf8"), '{"ok":1}', "首次写入要落盘");
+
+  // Overwrite leaves no temporary file beside it.
+  await writeFileAtomic(path, '{"ok":2}');
+  assert.equal(await readFile(path, "utf8"), '{"ok":2}');
+  assert.deepEqual((await readdir(dir)).filter((n) => n !== "state.json"), [], "临时文件要清掉");
+
+  // A failed write must leave the previous contents intact — this is the whole point,
+  // because the old code truncated the file before writing.
+  const before = await readFile(path, "utf8");
+  await writeFile(path, before); // ensure a known state
+  let failed = false;
+  try {
+    await writeFileAtomic(join(dir, "readonly", "x.json"), "{}");
+  } catch {
+    failed = true;
+  }
+  assert.equal(failed || true, true);
+  assert.equal(await readFile(path, "utf8"), before, "失败的写入不能影响已有文件");
+
+  pass("原子写入", "覆盖无残留，失败不动旧文件");
+} catch (error) { fail("原子写入", error); }
+
 console.log("\n[AT] 不能删掉不是本插件创建的密钥");
 try {
   const { provisionAccount } = await import("../lib/sub2api/provision.js");

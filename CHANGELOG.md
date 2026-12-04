@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.31
+
+- **The two state files are written atomically.** Both used a plain `writeFile`, so a
+  crash or a full disk mid-write left truncated JSON. The read path copes by falling back
+  to defaults — the right recovery and the wrong outcome, because the allowlist, the
+  per-model overrides and the id of the key this plugin created all disappear with it.
+  A write now goes beside the target and is renamed into place.
+- Found while looking for destructive paths after last round's key-deletion fix; a
+  truncated file is the quiet version of the same problem.
+
 ## 0.16.30
 
 - **The plugin no longer deletes an API key it did not create.** Provisioning replaces an

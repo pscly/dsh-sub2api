@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.6
+
+- **The redeem-code field opens by itself when a balance is below ¥1.** Reading the
+  gateway's settings turned up `promo_code_enabled = true` — a code is the only way
+  a zero-balance user gets credit without paying, and it was folded behind a small
+  link. Below the ¥1 minimum top-up a code is the realistic way through, so the
+  field is shown instead of hidden.
+- The ¥1 threshold is the gateway's own `MIN_RECHARGE_AMOUNT`, not a guess: below it
+  the account cannot be rescued by paying slightly more.
+
 ## 0.16.5
 
 - Both READMEs now lead with the Models tab screenshot, which shows the thing the

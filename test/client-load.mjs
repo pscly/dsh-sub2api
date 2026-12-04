@@ -311,6 +311,45 @@ try {
 } catch (error) { fail("充值定价优先级", error); }
 finally { globalThis.fetch = savedFetch; }
 
+console.log("\n[client] 零余额时兑换码默认展开");
+try {
+  // promo_code_enabled is true on the gateway, and a redeem code is the only way
+  // a zero-balance user gets credit without paying. Folded behind a link, it is
+  // the one control that could unblock them and they cannot see it.
+  // A fresh fixture per case: useState slots persist across renders by design.
+  const visibleRedeem = (balance) => {
+    const slots = [], elements = [];
+    let cursor = 0, first = true;
+    const react = {
+      ...reactStub,
+      createElement(type, props, ...children) {
+        const element = { type, props: props ?? {}, children };
+        elements.push(element); return element;
+      },
+      useState(initial) {
+        const index = cursor++;
+        if (first) slots[index] = typeof initial === "function" ? initial() : initial;
+        return [slots[index], (value) => { slots[index] = value; }];
+      },
+      useEffect() {}, useMemo(fn) { return fn(); }, useRef(v) { return { current: v }; },
+    };
+    const { RechargeTab } = captured.factory(() => react);
+    RechargeTab({
+      state: { loggedIn: true, rechargeMultiplier: 2, rechargeTiers: [], profile: { balance } },
+      canRecharge: true, onRecharge: async () => ({ url: "/x" }),
+      onPoll: async () => null, onRefresh: async () => {}, onRedeem: async () => null,
+    });
+    first = false;
+    return elements.some((el) => el.props.placeholder === "输入兑换码");
+  };
+
+  assert.equal(visibleRedeem(12.34), false, "有钱时兑换码收起来，不占地方");
+  assert.equal(visibleRedeem(0), true, "余额为 0 时兑换码要直接可见");
+  assert.equal(visibleRedeem(0.4), true, "快花完时同样可见");
+
+  pass("兑换码可见性", "零余额默认展开");
+} catch (error) { fail("兑换码可见性", error); }
+
 console.log("\n[client] 余额区的刷新按钮");
 try {
   // HeroSummary is the strip above the tabs. The balance moves on its own — a

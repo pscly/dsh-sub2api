@@ -31,7 +31,7 @@ effect, the panel's **Run diagnostics** names the exact step that failed.
 ```
 npm:     dsh-sub2api          https://www.npmjs.com/package/dsh-sub2api
 repo:    pscly/dsh-sub2api    https://github.com/pscly/dsh-sub2api
-install: dsh plugin add dsh-sub2api      requires DSH >= 0.2.2-rc.1, then restart DSH
+install: dsh plugin add dsh-sub2api      requires DSH >= 0.2.2-rc.1 and < 0.3.0 (the 0.2.3 alphas included), then restart DSH
 ```
 
 ![Models and balance panel](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/models.png)
@@ -104,7 +104,7 @@ the exact line to add under `allowBuilds` in your profile's
 
 ### Requirements
 
-- DSH `>= 0.2.2-rc.1`
+- DSH `>= 0.2.2-rc.1` and `< 0.3.0`
 - A sub2api gateway (the hosted one, or your own)
 
 ## Configuration
@@ -143,6 +143,19 @@ Retries only happen **before the first streamed chunk**, so a partially shown
 answer is never repeated. A dropped connection, a 5xx, a rate limit or an empty
 response is retried; a 401, a quota rejection or a context overflow is returned
 immediately, because asking again cannot change those answers.
+
+## Running DSH on a server or in Docker
+
+The panel rides on DSH's own web server, so it works wherever the DSH page loads:
+
+- **Same machine** — plain `127.0.0.1`.
+- **Another machine** — Docker, a home server, a tunnel or a reverse proxy all work. The write routes accept **same-origin** requests (the `Origin` host matches `Host`) and refuse a cross-site page, so the panel is protected without being limited to the local host.
+
+Inside Docker, DSH has to bind the container interface or the published port forwards nothing:
+
+```sh
+dsh web --host <container-ip> --port 3080 --trusted-host <host:port>
+```
 
 ## Errors you may see
 

@@ -25,7 +25,7 @@
 ```
 npm:  dsh-sub2api          https://www.npmjs.com/package/dsh-sub2api
 repo: pscly/dsh-sub2api    https://github.com/pscly/dsh-sub2api
-安装: dsh plugin add dsh-sub2api      需要 DSH ≥ 0.2.2-rc.1，装完重启 DSH
+安装: dsh plugin add dsh-sub2api      需要 DSH ≥ 0.2.2-rc.1 且 < 0.3.0（含 0.2.3 alpha 线），装完重启 DSH
 ```
 
 ![模型与余额面板](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/models.png)
@@ -385,6 +385,19 @@ llm-sub2api:
 ```
 
 > 取舍：极少数情况下，网关其实已经受理并计费，只是响应在返回途中丢了，这时重试会多算一次。窗口很小，但如果你更在意账目精确，把 `retries` 设为 0。
+
+## 部署在服务器 / Docker 上
+
+插件面板走的是 DSH 自己的 Web 服务，所以只要 DSH 页面能打开，面板就能用。两种访问方式都支持：
+
+- **本机**：`127.0.0.1` 直接访问。
+- **另一台机器**（Docker、家里服务器、隧道、反代）：浏览器与 DSH 不同机也正常。插件的写接口只接受**同源**请求（`Origin` 与 `Host` 一致），跨站页面一律拒绝——这样既不会被别的网页偷偷调用，也不会因为「不是本机」把你自己挡在外面。
+
+Docker 里跑 DSH 时记得让宿主的 DSH 绑到容器网卡，否则端口映射转发不到：
+
+```sh
+dsh web --host <容器IP> --port 3080 --trusted-host <宿主地址:端口>
+```
 
 ## 常见报错
 

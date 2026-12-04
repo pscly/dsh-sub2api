@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.13
+
+- Documents the supported range (`>=0.2.2-rc.1 <0.3.0`, alphas included) and adds a
+  deployment section: the panel works from another machine, and inside Docker DSH
+  must bind the container interface or the published port forwards nothing. Both
+  were learned by running it, and neither was written down.
+
 ## 0.16.12
 
 - **Writes work from a remote browser too.** The CSRF guard compared a request's

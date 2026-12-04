@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.38
+
+- **`docs/signup-credit.md`**: the plugin cannot grant credit, but the two ways an operator
+  can are now written down with their trade-offs. Verified end to end first — a temporary
+  code with `bonus_amount = 0` registered a real account through the panel, and the
+  gateway recorded the usage, so activating a promo code needs no code change. The page
+  covers the bounded option (promo code, `max_uses × bonus_amount`) and the unbounded one
+  (the signup grant switch), with the measured state of the gateway: 136 accounts, **80 of
+  them at zero balance**.
+- A test holds the page to the code: the `promo_code` field and both switch names have to
+  match, or the operator follows a page that stopped being true.
+
 ## 0.16.37
 
 - **Both READMEs now open with what the recent versions changed, in user terms.** The

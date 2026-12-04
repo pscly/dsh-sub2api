@@ -997,6 +997,26 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BB] 赠送额度的说明必须和代码对得上");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const doc = await readFile(new URL("../docs/signup-credit.md", import.meta.url), "utf8");
+  const api = await readFile(new URL("../lib/sub2api/api.js", import.meta.url), "utf8");
+  const routes = await readFile(new URL("../lib/routes.js", import.meta.url), "utf8");
+
+  // The page tells an operator that activating a promo code needs no code change. That
+  // claim is only true while the plugin actually sends the field, so pin it here.
+  assert.match(api, /body\.promo_code = promoCode/, "api.js 要真的发出 promo_code");
+  assert.match(routes, /body\?\.promoCode/, "路由要接受面板传来的 promoCode");
+  assert.match(doc, /promo_code/, "文档要写对字段名");
+  assert.match(doc, /max_uses/, "文档要说明花费上限由 max_uses 控制");
+  assert.match(doc, /auth_source_default_email_grant_on_signup/, "注册直送要写对开关名");
+  // No stale numbers: the doc cites the database, so it must not claim a range it cannot know.
+  assert.doesNotMatch(doc, /\d+ 人注册 → \d+ 人充值/, "不要写无法验证的漏斗数字");
+
+  pass("赠送额度文档", "字段名与开关名都和代码一致");
+} catch (error) { fail("赠送额度文档", error); }
+
 console.log("\n[BA] README 里点名的版本必须真实存在");
 try {
   const { readFile } = await import("node:fs/promises");

@@ -997,6 +997,32 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AJ] Agent 工具也要标出容量来源");
+try {
+  const { buildTools } = await import("../lib/tools.js");
+  const models = [
+    { id: "measured-model", name: "measured-model", contextWindow: 950272, contextSource: "known" },
+    { id: "estimate-model", name: "estimate-model", contextWindow: 1000000, contextSource: "registry" },
+  ];
+  const tools = buildTools({
+    catalog: { load: async () => {}, visible: () => models, models, listModels: () => models, lastError: undefined },
+    session: { read: async () => undefined },
+    cfg: () => ({ apiBase: "https://x" }),
+  });
+  const list = Array.isArray(tools) ? tools : Object.values(tools).flat();
+  const tool = list.find((entry) => entry.name === "sub2api_models");
+  const out = await tool.execute({ limit: 10 });
+
+  assert.match(out.message, /measured-model.*实测/, out.message);
+  assert.match(out.message, /estimate-model.*参考/, out.message);
+  // The structured half is what a programmatic consumer reads, so it carries the
+  // source too rather than leaving the number to be trusted blindly.
+  assert.equal(out.models[0].contextSource, "known");
+  assert.equal(out.models[1].contextSource, "registry");
+
+  pass("工具标注来源", "文本与结构化字段都有");
+} catch (error) { fail("工具标注来源", error); }
+
 console.log("\n[AI] 命令行列模型要说明容量是从哪来的");
 try {
   const { commandDefinition } = await import("../lib/commands.js");

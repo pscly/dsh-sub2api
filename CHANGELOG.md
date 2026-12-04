@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.20
+
+- The `sub2api_models` tool carried the same problem as the slash command: a bare
+  `1000000 tokens` with no indication that it is the open registry's estimate rather
+  than a measurement. The rendered line now says 实测/参考/设置/默认, and the structured
+  `models[]` entries carry `contextSource` so a programmatic consumer is not left
+  trusting the number blindly.
+
 ## 0.16.19
 
 - **`/sub2api models` says where each capacity figure came from.** The gateway reports

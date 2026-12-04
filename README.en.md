@@ -157,6 +157,14 @@ Inside Docker, DSH has to bind the container interface or the published port for
 dsh web --host <container-ip> --port 3080 --trusted-host <host:port>
 ```
 
+## Before changing this plugin
+
+The host has a handful of hard constraints that fail loudly rather than degrade — the
+grammar of a credential key, the methods the credential provider actually has,
+compatibility being decided by `engines.dsh` alone, binding a concrete address inside
+Docker. Each one was learned by hitting it, and both the rule and the error it produced
+are recorded in [docs/host-constraints.md](docs/host-constraints.md) (Chinese).
+
 ## Errors you may see
 
 ### `还没有登录 dsh-sub2api`

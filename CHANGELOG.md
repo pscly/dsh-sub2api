@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.25
+
+- **`docs/host-constraints.md`**: the nine host rules this plugin has to obey, each with
+  the failure it produced when broken. Credential keys are `<scope>/<id>` with lowercase
+  segments and a second slash takes the whole app down; the provider has no
+  `writeRecord`; compatibility is decided by `engines.dsh` alone while storefronts read
+  `dsh.compatibility`; `dsh` binds loopback unless told otherwise; one `DSH_HOME` shares
+  one credential file across profiles.
+- Linked from both READMEs, and a test holds the page to the code: the test ids it cites
+  must exist, and the two claims that can rot — matching version ranges, and not
+  injecting a package 0.2.3 removed — are asserted here too.
+
 ## 0.16.24
 
 - **A test now holds every host method call to a list read off the installed

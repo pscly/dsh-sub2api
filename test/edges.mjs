@@ -997,6 +997,29 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AO] 宿主约束文档要指向真实存在的守门测试");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const doc = await readFile(new URL("../docs/host-constraints.md", import.meta.url), "utf8");
+  const suite = await readFile(new URL("./edges.mjs", import.meta.url), "utf8");
+
+  // The page names the tests that keep its rules true. A doc pointing at a test that
+  // was renamed or deleted is worse than no doc: it reads as covered.
+  const cited = [...new Set([...doc.matchAll(/`\[([A-Z]{2})\]`/g)].map((m) => m[1]))];
+  assert.ok(cited.length >= 4, `文档引用的测试太少：${cited.join(",")}`);
+  for (const id of cited) {
+    assert.match(suite, new RegExp(`\\[${id}\\] `), `文档引用了 [${id}]，但测试里没有`);
+  }
+
+  // And the claims that would silently rot if the code moved on.
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(manifest.engines.dsh, manifest.dsh.compatibility.dsh, "文档说两处版本必须一致");
+  assert.ok(!manifest.dsh.client.inject.includes("@deepseek-ai/dsh-client-runtime"),
+    "文档说那个包在 0.2.3 已不存在，不该再注入");
+
+  pass("约束文档自洽", `引用了 ${cited.join("、")} 五个守门测试`);
+} catch (error) { fail("约束文档自洽", error); }
+
 console.log("\n[AN] 只能调用宿主真实存在的服务方法");
 try {
   const { readFile, readdir } = await import("node:fs/promises");

@@ -997,6 +997,49 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AT] 不能删掉不是本插件创建的密钥");
+try {
+  const { provisionAccount } = await import("../lib/sub2api/provision.js");
+
+  const makeApi = (keyId, groupId) => {
+    const deleted = [];
+    const created = [];
+    return {
+      deleted, created,
+      api: {
+        groups: async () => [{ id: 21, name: "用户", status: "active", platform: "openai" }],
+        profile: async () => ({ allowed_groups: [21] }),
+        listKeys: async () => ({ items: [{ id: keyId, name: "dsh", key: "sk-someone-elses", group_id: groupId }] }),
+        createKey: async (_t, body) => { created.push(body); return { id: 999, key: "sk-new", group_id: body.groupId }; },
+        deleteKey: async (_t, id) => { deleted.push(id); },
+      },
+    };
+  };
+
+  // A key named `dsh` with no group, created by somebody else: leave it alone.
+  const foreign = makeApi(77, null);
+  await provisionAccount({
+    api: foreign.api, accessToken: "t", keyName: "dsh",
+    saveApiKey: async () => {}, refreshCatalog: async () => 0,
+    managedKeyId: () => undefined, recordManagedKey: async () => {},
+    logger: { info() {}, warn() {} },
+  });
+  assert.deepEqual(foreign.deleted, [], "别人的密钥不能被删");
+  assert.equal(foreign.created.length, 1, "应当另建一个可用的");
+
+  // A key this plugin created (recorded id matches) may be replaced.
+  const ours = makeApi(88, null);
+  await provisionAccount({
+    api: ours.api, accessToken: "t", keyName: "dsh",
+    saveApiKey: async () => {}, refreshCatalog: async () => 0,
+    managedKeyId: () => 88, recordManagedKey: async () => {},
+    logger: { info() {}, warn() {} },
+  });
+  assert.deepEqual(ours.deleted, [88], "自己创建的未分组密钥可以替换");
+
+  pass("密钥归属", "只删自己建的，别人的保留");
+} catch (error) { fail("密钥归属", error); }
+
 console.log("\n[AS] 兑换码失败要说人话");
 try {
   const { readFile } = await import("node:fs/promises");

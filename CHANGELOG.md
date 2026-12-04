@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.30
+
+- **The plugin no longer deletes an API key it did not create.** Provisioning replaces an
+  ungrouped key, and it recognised "the key" by name — `dsh` is a plausible name for a key
+  someone made by hand, and a deleted secret cannot be recovered. The id of the key this
+  plugin creates is now recorded, and only a matching id is ever removed; a same-named key
+  that is not ours is left in place with a new one created beside it, reported as a `warn`
+  step so the panel says what happened.
+- The rebuild button follows the same rule: it rotates only a key whose id it recorded.
+
 ## 0.16.29
 
 - **A wrong redeem code answers in Chinese.** The gateway says `redeem code not found`,

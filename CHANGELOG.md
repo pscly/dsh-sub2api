@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.12
+
+- **Writes work from a remote browser too.** The CSRF guard compared a request's
+  `Origin` against a hardcoded loopback allow-list, so reads succeeded and every
+  write answered `415 unsupported media type` — on a setup where the browser is not
+  the host. Found by calling the routes from the browser's own page context against
+  DSH in Docker: GET `/status` returned 200 and POST `/recharge/pricing` returned
+  415. It now compares the origin against the host the request was addressed to,
+  which is the property that actually blocks a cross-site page.
+
 ## 0.16.11
 
 - **The panel works when DSH is not on the same machine.** Every route was gated on

@@ -173,8 +173,12 @@ lives in the Chinese README; the classes covered are:
 | Gateway says | You see |
 |---|---|
 | `API key is required in Authorization header` | **not signed in** — and the request is never sent |
-| `INSUFFICIENT_BALANCE` | **out of balance** — with the button that fixes it |
+| `INSUFFICIENT_BALANCE` (nothing left) | **out of balance** — with the button that fixes it |
+| `INSUFFICIENT_BALANCE` (still funded) | **not enough for this request** — the gateway reserves an estimate per request: wait a moment or pick a cheaper model |
 | `GROUP_DELETED` | **the key's group was deleted** — rebuild the key |
+| `INVALID_API_KEY` | **this key stopped working** — rebuild it |
+| `Invalid request: Key: 'RegisterRequest.Password'` | **the password does not meet the site's rule** |
+| `Invalid request: Key: 'RegisterRequest.Email'` | **the address does not meet the site's rule** |
 | context length exceeded | **start a new conversation or pick a bigger model** |
 | `Model "x" is not available for this group` | **that model is gone from the group** — refresh |
 | 502 `Upstream service temporarily unavailable` | the gateway's upstream has no capacity right now |

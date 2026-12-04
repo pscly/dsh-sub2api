@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.18
+
+- The English error table was three classes behind the code: a dead key, the two
+  site-side field validations, and the funded-but-reserved quota case were missing.
+
 ## 0.16.17
 
 - **The error table in the README now has a test behind it.** Writing the check that

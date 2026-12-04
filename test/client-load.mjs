@@ -311,6 +311,48 @@ try {
 } catch (error) { fail("充值定价优先级", error); }
 finally { globalThis.fetch = savedFetch; }
 
+console.log("\n[client] 零余额点余额徽章不直接开支付页");
+try {
+  const slots = [], elements = [];
+  let cursor = 0, first = true;
+  const react = {
+    ...reactStub,
+    createElement(type, props, ...children) {
+      const element = { type, props: props ?? {}, children };
+      elements.push(element); return element;
+    },
+    useState(initial) {
+      const index = cursor++;
+      if (first) slots[index] = typeof initial === "function" ? initial() : initial;
+      return [slots[index], (value) => { slots[index] = value; }];
+    },
+    useEffect() {}, useMemo(fn) { return fn(); }, useRef(v) { return { current: v }; },
+  };
+  const { BalanceBadgeInner, statusStore } = captured.factory(() => react);
+
+  // The gateway has promo codes enabled, so a zero balance has two exits. Going
+  // straight to the payment page picks the paid one for the user.
+  const opened = [];
+  const savedWindow = globalThis.window;
+  globalThis.window = { open: (url) => { opened.push(url); }, addEventListener() {}, removeEventListener() {} };
+
+  // If the panel route works the payment page is never opened; if it does not,
+  // the fallbackHint path still must not auto-pay.
+  for (const balance of [0, 0.5]) {
+    cursor = 0; elements.length = 0;
+    statusStore.state = { loggedIn: true, canRecharge: true, profile: { balance }, models: { models: [] } };
+    BalanceBadgeInner();
+    first = false;
+    const button = elements.find((el) => el.props.className === "s2a-badge");
+    assert.ok(button, `余额 ${balance} 时要渲染徽章`);
+    await button.props.onClick();
+  }
+  assert.deepEqual(opened, [], "零余额时不应自动打开支付页");
+
+  globalThis.window = savedWindow;
+  pass("余额徽章导航", "零余额先进面板，不代替用户选付费");
+} catch (error) { fail("余额徽章导航", error); }
+
 console.log("\n[client] 零余额时兑换码默认展开");
 try {
   // promo_code_enabled is true on the gateway, and a redeem code is the only way

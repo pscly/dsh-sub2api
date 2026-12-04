@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.7
+
+- **Clicking the balance badge at zero no longer opens the payment page on the
+  user's behalf.** With promo codes enabled there are two exits from a zero
+  balance, and one of them is free; jumping straight to checkout picks the paid one
+  for them. It now opens the panel where both sit together — paying is still one
+  click from there.
+- The nudge's call to action said 去充值, which named only the paid exit. It now
+  says 充值或兑换码.
+
 ## 0.16.6
 
 - **The redeem-code field opens by itself when a balance is below ¥1.** Reading the

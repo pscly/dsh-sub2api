@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.41
+
+- **An expired login is reported instead of showing an empty balance.** `/profile` wrapped
+  all four calls in `safe()`, so a 401 came back as `{profile: null, groups: []}` with
+  `ok: true` — measured by corrupting both tokens in the store. The panel showed a blank
+  balance and nothing to act on. A 401 or 403 after the refresh attempt now answers
+  `session_expired` with "登录状态已过期，请重新登录", and `/status` carries a
+  `sessionExpired` flag; a network failure still falls back to the cached view, because
+  that is not a sign-out.
+- Verified alongside: a broken access token alone refreshes transparently and the panel
+  keeps working; a dead session ends up as `loggedIn: false`, which correctly brings back
+  the login form.
+
 ## 0.16.40
 
 - **`docs/host-constraints.md` now says how to override this plugin's config**: the id is

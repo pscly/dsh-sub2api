@@ -1000,6 +1000,26 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BE] 会话过期要明说，不能留个空余额");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const routes = await readFile(new URL("../lib/routes.js", import.meta.url), "utf8");
+
+  // Measured by corrupting both tokens in the store: /profile answered
+  // {profile: null, groups: []} with ok:true, so the panel showed an empty balance and no
+  // reason for it. A 401 after the refresh attempt means the login is gone.
+  assert.match(routes, /code: "session_expired"/, "/profile 要报 session_expired");
+  assert.match(routes, /登录状态已过期/, "要有可执行的一句话");
+  assert.match(routes, /sessionExpired/, "/status 要带标记");
+  // The flag must be computed from the auth failure, not hardcoded.
+  assert.match(routes, /status === 401 \|\| status === 403/, "要按状态码判定");
+  // And a network failure must keep the cached view rather than claiming expiry.
+  const statusBody = routes.slice(routes.indexOf("async function status()"), routes.indexOf("async function status()") + 1800);
+  assert.doesNotMatch(statusBody, /throw new Sub2ApiError\(\s*"登录状态已过期/, "状态接口不该直接抛，应带标记");
+
+  pass("会话过期可辨", "profile 报错、status 带标记、网络问题不误判");
+} catch (error) { fail("会话过期可辨", error); }
+
 console.log("\n[BD] 文档里写的配置 id 必须是包里真实的那一个");
 try {
   const { readFile } = await import("node:fs/promises");

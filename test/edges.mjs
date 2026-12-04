@@ -997,6 +997,51 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AM] 升级不该把人登出，也不该让面板报错");
+try {
+  const { SessionStore } = await import("../lib/sub2api/session.js");
+
+  // A minimal provider with exactly the methods the host exposes: readRecord,
+  // modifyRecord, deleteRecord, set, resolve, unset. There is deliberately no
+  // writeRecord — my first migration called one, and the TypeError escaped read(),
+  // so every panel request answered {"ok":false,"error":"credentials.writeRecord is not a function"}.
+  const records = new Map([
+    ["llm-sub2api/session", { kind: "grant", payload: { accessToken: "old-token", expiresAt: Date.now() + 3600_000, email: "old@example.com" } }],
+  ]);
+  const provider = {
+    readRecord: async (key) => records.get(key),
+    modifyRecord: async (key, update) => { records.set(key, await update(records.get(key))); return records.get(key); },
+    deleteRecord: async (key) => { records.delete(key); },
+    set: async () => {}, resolve: async () => undefined, unset: async () => {},
+  };
+
+  const store = new SessionStore({
+    credentials: () => provider,
+    api: {},
+    apiKeyEnv: () => "SUB2API_API_KEY_MIG",
+    profile: () => "mig",
+  });
+
+  // Reading migrates: the old shared record is carried into the scoped one.
+  const session = await store.read();
+  assert.equal(session?.email, "old@example.com", "旧会话要能被读出来");
+  assert.ok(records.has("llm-sub2api-mig/session"), "旧记录应被复制到按 profile 隔离的键");
+  assert.equal(
+    records.get("llm-sub2api-mig/session").payload.email,
+    "old@example.com",
+  );
+
+  // And a provider that throws on modify must not break the read.
+  const hostile = { ...provider, modifyRecord: async () => { throw new Error("nope"); } };
+  const store2 = new SessionStore({
+    credentials: () => hostile, api: {}, apiKeyEnv: () => "X", profile: () => "mig2",
+  });
+  const carried = await store2.read().catch((error) => error);
+  assert.equal(carried?.email, "old@example.com", `读取不能因迁移失败而抛：${carried}`);
+
+  pass("会话迁移", "旧记录搬到新键，迁移失败也不影响读取");
+} catch (error) { fail("会话迁移", error); }
+
 console.log("\n[AL] 凭据键与引用的语法必须被遵守");
 try {
   const { readFile } = await import("node:fs/promises");

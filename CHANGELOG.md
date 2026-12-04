@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.23
+
+- **0.16.22 broke the panel for anyone upgrading with an existing session.** Its
+  migration called `credentials.writeRecord`, which the provider does not have — the
+  methods are readRecord/modifyRecord/deleteRecord — and the TypeError escaped
+  `read()`, so every request answered
+  `{"ok":false,"error":"credentials.writeRecord is not a function"}`. Found by actually
+  running the upgrade path: sign in on 0.16.21, upgrade, reload.
+- The migration now uses `modifyRecord` and is wrapped whole: a failed migration leaves
+  the carried session usable instead of taking the page down. A test drives a provider
+  with exactly the host's method set, plus one that throws, so a missing method or a
+  refused write fails here rather than on a user's first page load.
+
 ## 0.16.22
 
 - **Two profiles no longer share one account.** The credential store is a single file

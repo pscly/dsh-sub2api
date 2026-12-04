@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.42
+
+- **The "24 measured models" figure is asserted now, and I got it wrong first.** Checking
+  the numbers in the README against `lib/model-registry.js`, I counted occurrences of
+  `source: "measured"` and read 27 — but three of those are in doc comments. The table has
+  24 rows and always did, so changing the README to 27 was me corrupting a correct number.
+  The test now counts row-shaped lines, and checks both READMEs against it.
+- The same wrong figure had gone into the market-entry PR, in the body and in the
+  description. Both are corrected, and the PR body says how the number was produced and
+  why it was wrong rather than quietly editing it.
+- Verified against the live gateway while checking the rest: the pay centre reports
+  `multiplier 2` with a `>=100 → 0.4166667` tier, so the README's "¥99.99 → ¥199.98,
+  ¥100 → ¥222.22" arithmetic matches production.
+
 ## 0.16.41
 
 - **An expired login is reported instead of showing an empty balance.** `/profile` wrapped

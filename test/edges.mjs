@@ -1000,6 +1000,40 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BF] README 里的数字必须和实现一致");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const registrySource = await readFile(new URL("../lib/model-registry.js", import.meta.url), "utf8");
+  const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+  const constants = await readFile(new URL("../lib/constants.js", import.meta.url), "utf8");
+
+  // A stale figure is the easiest kind of doc rot to ship and the hardest to notice.
+  // Count rows, not the literal: `source: "measured"` also appears in three doc comments,
+  // so a naive count reported 27 for a 24-row table — and I "corrected" the READMEs to 27
+  // before finding that out. The row-shaped match is the number that can be quoted.
+  const measured = (registrySource.match(/^ {2}"[^"]+": \{ contextWindow: \d+, source: "measured" \},/gm) || []).length;
+  assert.ok(measured >= 20, `实测行数异常：${measured}`);
+  const readmeEn = await readFile(new URL("../README.en.md", import.meta.url), "utf8");
+  for (const [name, text] of [["README.md", readme], ["README.en.md", readmeEn]]) {
+    if (/实测|measured values for/.test(text)) {
+      assert.ok(text.includes(String(measured)),
+        `${name} 的数字要与注册表一致（当前 ${measured}）`);
+    }
+  }
+
+  // Poll interval the README quotes.
+  if (readme.includes("45 秒")) assert.match(client, /45000/, "README 说 45 秒，代码里要有 45000");
+  // Search box threshold.
+  if (readme.includes("超过 4 个模型")) assert.match(client, /length > 4/, "README 说超过 4 个，代码要一致");
+  // Tier arithmetic the README spells out.
+  assert.match(constants, /DEFAULT_RECHARGE_MULTIPLIER = 2/, "五折 = 2 倍");
+  assert.match(constants, /minYuan: 100/, "满 100 的档位要存在");
+  assert.match(constants, /rate: 0\.4166667/, "四五折 = 2.4 倍");
+
+  pass("README 数字", `实测 ${measured} 个，倍数与阈值都对得上`);
+} catch (error) { fail("README 数字", error); }
+
 console.log("\n[BE] 会话过期要明说，不能留个空余额");
 try {
   const { readFile } = await import("node:fs/promises");

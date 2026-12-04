@@ -28,7 +28,11 @@ repo: pscly/dsh-sub2api    https://github.com/pscly/dsh-sub2api
 安装: dsh plugin add dsh-sub2api      需要 DSH ≥ 0.2.2-rc.1，装完重启 DSH
 ```
 
-![设置页面板](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel.png)
+![模型与余额面板](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/models.png)
+
+上面是「模型」页：勾选进对话选择器的模型、每个模型的实测上下文容量、以及右上角的余额与一键刷新。
+
+![完整设置页](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel.png)
 
 ## 三步上手
 

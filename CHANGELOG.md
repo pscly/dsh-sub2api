@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.5
+
+- Both READMEs now lead with the Models tab screenshot, which shows the thing the
+  text has to argue for: per-model measured context windows, the balance, and the
+  refresh button. The store detail page renders the README, so a picture there is
+  what a visitor sees before reading anything.
+
 ## 0.16.4
 
 - **Diagnostics stopped showing raw upstream English.** Found by registering a

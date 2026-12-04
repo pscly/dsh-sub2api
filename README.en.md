@@ -34,7 +34,11 @@ repo:    pscly/dsh-sub2api    https://github.com/pscly/dsh-sub2api
 install: dsh plugin add dsh-sub2api      requires DSH >= 0.2.2-rc.1, then restart DSH
 ```
 
-![settings panel](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel.png)
+![Models and balance panel](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/models.png)
+
+The Models tab: which models reach the picker, each one's measured context window, and the balance with its refresh button.
+
+![Full settings panel](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel.png)
 
 ## Three steps
 

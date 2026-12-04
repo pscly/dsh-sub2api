@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.43
+
+- **`/sub2api models` stops at 50 and says so.** The plugin advertises working against any
+  sub2api deployment, where the catalogue can hold hundreds of models; printing them all
+  put a wall of text into the conversation and spent its context on a list the picker
+  already shows. Measured with a 500-model catalogue: 501 lines, 14,400 characters. It now
+  lists 50 and names `/sub2api models all` for the rest; a short list gets no truncation
+  notice at all.
+
 ## 0.16.42
 
 - **The "24 measured models" figure is asserted now, and I got it wrong first.** Checking

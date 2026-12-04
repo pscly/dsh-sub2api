@@ -1000,6 +1000,43 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BG] 几百个模型时命令不能刷屏");
+try {
+  const { commandDefinition } = await import("../lib/commands.js");
+
+  const many = Array.from({ length: 500 }, (_, i) => ({
+    id: `vendor-${i}`, name: `Vendor ${i}`, contextWindow: 128000, contextSource: "known",
+  }));
+  const make = (list) => {
+    const catalog = {
+      load: async () => {}, visible: () => list, models: list, lastError: undefined,
+      snapshot: () => ({ all: list, models: list, visible: list.length }),
+    };
+    return commandDefinition({
+      api: {}, catalog, cfg: () => ({ apiBase: "https://x", payBase: "" }),
+      session: { read: async () => undefined, apiKey: async () => undefined, accessToken: async () => undefined },
+      logger: { info() {}, warn() {} },
+    });
+  };
+
+  // A self-hosted gateway can advertise hundreds of models; printing them all spends the
+  // conversation's context on a list the picker already shows. Measured: 501 lines.
+  const short = String((await make(many).handler({ rawInput: "models" })).text);
+  assert.ok(short.split("\n").length <= 52, `默认输出过长：${short.split("\n").length} 行`);
+  assert.match(short.split("\n")[0], /共 500 个模型/);
+  assert.match(short.split("\n")[0], /models all/, "要告诉用户怎么看全部");
+
+  // Asking for everything still works.
+  const full = String((await make(many).handler({ rawInput: "models all" })).text);
+  assert.equal(full.split("\n").length, 501);
+
+  // A short list gets no truncation noise.
+  const few = String((await make(many.slice(0, 3)).handler({ rawInput: "models" })).text);
+  assert.ok(!few.includes("models all"), "少量模型不必提示截断");
+
+  pass("模型列表上限", "默认 50 条，all 全量，少量不啰嗦");
+} catch (error) { fail("模型列表上限", error); }
+
 console.log("\n[BF] README 里的数字必须和实现一致");
 try {
   const { readFile } = await import("node:fs/promises");

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.4
+
+- **Diagnostics stopped showing raw upstream English.** Found by registering a
+  fresh account and running 诊断 the way a new user would: the catalogue check
+  read `Insufficient account balance` while every other surface had translated
+  the same condition. It now says 余额为 0，充值后自动同步.
+- The balance row said only `0`. It now carries the next step, because that row
+  is where a new user finds out why nothing works.
+
 ## 0.16.3
 
 - **The gpt-6 family had no thinking-level selector at all.** The hint list only

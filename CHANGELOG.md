@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.26
+
+- **An error shape nobody has seen no longer reaches the user as JSON or HTML.** Probing
+  the fallbacks with bodies the gateway would not normally send found three: a 502 whose
+  message was an HTML page appended `原始信息：<!DOCTYPE html>…` verbatim, a 500 appended
+  four thousand characters of filler, and an unknown business code handed over
+  `{"code":"SOMETHING_NEW","message":"该功能暂未开放"}` instead of the sentence inside it.
+  The detail is now stripped, collapsed and capped, and an unrecognised envelope has its
+  `message` lifted out.
+- Matters more since the plugin advertises any sub2api deployment: a gateway we have
+  never seen is the normal case, not the edge one.
+
 ## 0.16.25
 
 - **`docs/host-constraints.md`**: the nine host rules this plugin has to obey, each with

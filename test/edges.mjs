@@ -997,6 +997,35 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AP] 不认识的错误形状也要能读");
+try {
+  const { describeStreamFailure } = await import("../lib/adapter.js");
+
+  // An HTML error page from whatever proxy fronts the gateway. Measured: the 502 path
+  // appended `原始信息：<!DOCTYPE html>…` verbatim.
+  const html = describeStreamFailure(
+    { code: "SERVER", status: 502, message: "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>" },
+    false, 0, {},
+  );
+  assert.doesNotMatch(String(html.message), /<|DOCTYPE|html>/, `HTML 不该出现在提示里：${html.message}`);
+
+  // Filler must not become the message.
+  const long = describeStreamFailure(
+    { code: "SERVER", status: 500, message: `<html>${"x".repeat(4000)}</html>` }, false, 0, {},
+  );
+  assert.ok(String(long.message).length < 400, `提示过长：${String(long.message).length}`);
+
+  // An envelope nobody has seen still carries a sentence; lift it out.
+  const unknown = describeStreamFailure(
+    { code: "X", status: 400, message: '{"code":"SOMETHING_NEW","message":"该功能暂未开放"}' },
+    false, 0, {},
+  );
+  assert.match(String(unknown.message), /该功能暂未开放/, unknown.message);
+  assert.doesNotMatch(String(unknown.message), /SOMETHING_NEW/, "不该把业务码甩给用户");
+
+  pass("陌生错误形状", "HTML 被剥离、超长被截断、未知信封被拆开");
+} catch (error) { fail("陌生错误形状", error); }
+
 console.log("\n[AO] 宿主约束文档要指向真实存在的守门测试");
 try {
   const { readFile } = await import("node:fs/promises");

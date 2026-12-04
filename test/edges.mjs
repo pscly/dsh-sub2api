@@ -997,6 +997,43 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AQ] 面板状态文件被改坏了也不能当真");
+try {
+  const { writeFile, mkdtemp } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { PanelStore } = await import("../lib/panel-store.js");
+
+  const dir = await mkdtemp(join(tmpdir(), "panel-edge-"));
+  const load = async (body) => {
+    const path = join(dir, `p-${Math.random().toString(36).slice(2)}.json`);
+    await writeFile(path, body);
+    const store = new PanelStore({ path: () => path, legacyPath: () => undefined, logger: { info() {}, warn() {} } });
+    return store.load();
+  };
+
+  // A hand-edited or half-written file is the realistic source of all of this.
+  assert.deepEqual((await load("{not json")).visible, [], "损坏的 JSON 回落到默认");
+
+  // `String(id)` used to turn 1 into "1" and {} into "[object Object]", so junk that can
+  // never match a model landed in the allowlist.
+  const mixed = await load('{"visible":[1,null,{},"ok"]}');
+  assert.deepEqual(mixed.visible, ["ok"], `非字符串不该进白名单：${JSON.stringify(mixed.visible)}`);
+
+  // A typo must not become a promise the host acts on: 1e300 would make compaction never
+  // fire, and over-claiming is the direction that breaks a long session.
+  const wild = await load('{"contextOverrides":{"big":1e300,"tiny":5,"ok":524288}}');
+  assert.equal(wild.contextOverrides.big, 10_000_000, "超大容量要夹到上限");
+  assert.equal(wild.contextOverrides.tiny, undefined, "小到不可用的容量要丢掉");
+  assert.equal(wild.contextOverrides.ok, 524288, "正常值要保留");
+
+  // Nothing in the file may reach Object.prototype.
+  await load('{"__proto__":{"polluted":true}}');
+  assert.equal({}.polluted, undefined, "不能被原型污染");
+
+  pass("面板状态容错", "坏 JSON、脏 id、夸张容量、原型污染都不生效");
+} catch (error) { fail("面板状态容错", error); }
+
 console.log("\n[AP] 不认识的错误形状也要能读");
 try {
   const { describeStreamFailure } = await import("../lib/adapter.js");

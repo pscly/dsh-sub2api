@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.27
+
+- **A hand-edited panel file can no longer put junk in the allowlist or promise an absurd
+  context.** Two things were taken at face value: `String(id)` turned `1` into `"1"` and
+  `{}` into `"[object Object]"`, so entries that can never match a model entered the
+  allowlist; and a capacity of `1e300` was accepted, which makes compaction never fire —
+  over-claiming being the direction that breaks a long session. Ids must now be strings of
+  sane length, and a capacity is clamped to between 1k and 10M.
+- Verified alongside: corrupt JSON, a non-array allowlist, a `__proto__` key, and a
+  non-boolean `defaultModelApplied` all fall back rather than propagate.
+
 ## 0.16.26
 
 - **An error shape nobody has seen no longer reaches the user as JSON or HTML.** Probing

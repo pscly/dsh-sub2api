@@ -172,7 +172,10 @@ try {
   const shapes = [
     [{ error: { message: "API key is not assigned to a group", type: "permission_error" } }, 403, "API key is not assigned to a group"],
     [{ error: { type: "permission_error" } }, 403, "permission_error"],
-    [{ code: "INSUFFICIENT_BALANCE", message: "Insufficient account balance" }, 403, "Insufficient account balance"],
+    // Balance and dead-key bodies are the two the plugin can explain, so they no longer
+    // come back verbatim; the other shapes below still do.
+    [{ code: "INSUFFICIENT_BALANCE", message: "Insufficient account balance" }, 403,
+      "余额不足，站点不给调用模型。打开 设置 → dsh-sub2api 点「去充值」，到账后会自动恢复。"],
     [{}, 500, "HTTP 500"],
   ];
   for (const [body, status, expected] of shapes) {
@@ -997,6 +1000,36 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BC] 零余额是大多数真实用户的状态，提示要对");
+try {
+  const { readableMessage } = await import("../lib/util.js");
+
+  // Measured on a freshly registered account: `/v1/models` answers 403 with
+  // "Insufficient account balance" — different wording from the INSUFFICIENT_BALANCE
+  // code handled on the 200 path — and that English reached the panel's 模型目录 card.
+  for (const body of [
+    { message: "Insufficient account balance" },
+    { error: "insufficient balance" },
+    { code: "INSUFFICIENT_BALANCE" },
+    { error: { message: "Insufficient account balance" } },
+  ]) {
+    const said = readableMessage(body, 403);
+    assert.match(said, /余额不足/, `${JSON.stringify(body)} → ${said}`);
+    assert.match(said, /去充值/, "要指向可执行的动作");
+    assert.doesNotMatch(said, /Insufficient/i, "不能漏出英文原文");
+  }
+
+  // A dead key on the same path gets its own sentence, not the balance one.
+  const keySaid = readableMessage({ message: "invalid api key" }, 401);
+  assert.match(keySaid, /密钥/, keySaid);
+  assert.doesNotMatch(keySaid, /余额/, "密钥问题不能说成余额问题");
+
+  // Anything unrecognised is still shown, just unchanged.
+  assert.equal(readableMessage({ message: "some other upstream text" }, 400), "some other upstream text");
+
+  pass("零余额提示", "余额/密钥各自说清，未知原样保留");
+} catch (error) { fail("零余额提示", error); }
+
 console.log("\n[BB] 赠送额度的说明必须和代码对得上");
 try {
   const { readFile } = await import("node:fs/promises");

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.39
+
+- **A zero-balance account now gets the recharge sentence instead of English.** That state
+  is the majority here — 74 real accounts hold nothing — and `/v1/models` answers `403
+  Insufficient account balance`, a wording different from the `INSUFFICIENT_BALANCE` code
+  handled on the 200 path. So the panel's 模型目录 card showed the raw English. Both
+  non-2xx and 200 bodies now recognise the balance and dead-key wording.
+- Found by registering a fresh account and reading what the panel actually receives,
+  rather than by reading the code: the 200 path was already fixed and this one was not.
+
 ## 0.16.38
 
 - **`docs/signup-credit.md`**: the plugin cannot grant credit, but the two ways an operator

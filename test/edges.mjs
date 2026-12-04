@@ -997,6 +997,42 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AV] 同时写同一个文件不能互相踩");
+try {
+  const { writeFileAtomic } = await import("../lib/util.js");
+  const { readFile, mkdtemp, readdir } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+
+  const dir = await mkdtemp(join(tmpdir(), "atomic-concurrent-"));
+  const path = join(dir, "state.json");
+
+  // Two panel actions in flight at once. With a single temporary name shared per
+  // process the second rename failed with ENOENT after the first consumed the file —
+  // measured, so this is a regression guard rather than a hypothetical.
+  const results = await Promise.allSettled([
+    writeFileAtomic(path, JSON.stringify({ who: "A", pad: "a".repeat(100000) })),
+    writeFileAtomic(path, JSON.stringify({ who: "B", pad: "b".repeat(100000) })),
+  ]);
+  assert.deepEqual(
+    results.filter((r) => r.status === "rejected").map((r) => String(r.reason).slice(0, 60)),
+    [],
+    "并发写入不该失败",
+  );
+  const parsed = JSON.parse(await readFile(path, "utf8"));
+  assert.ok(["A", "B"].includes(parsed.who), `落盘内容要完整：${parsed.who}`);
+
+  // And a heavier burst, because serializer bugs hide at low counts.
+  const burst = await Promise.allSettled(
+    Array.from({ length: 20 }, (_, i) => writeFileAtomic(path, JSON.stringify({ n: i, pad: "x".repeat(20000) }))),
+  );
+  assert.equal(burst.filter((r) => r.status === "rejected").length, 0, "20 并发也不该失败");
+  JSON.parse(await readFile(path, "utf8"));
+  assert.deepEqual((await readdir(dir)).filter((n) => n !== "state.json"), [], "不能留下临时文件");
+
+  pass("并发写入", "2 与 20 并发都完整、无残留");
+} catch (error) { fail("并发写入", error); }
+
 console.log("\n[AU] 状态文件要么是旧的要么是新的，不能是半个");
 try {
   const { writeFileAtomic } = await import("../lib/util.js");

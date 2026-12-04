@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.32
+
+- **The atomic write added in 0.16.31 failed when two writes overlapped.** Its temporary
+  file was named after the process, so two panel actions in flight shared one temporary
+  path and the second rename answered ENOENT — the write threw instead of landing. The
+  name is now unique per call. Measured with 2 and with 20 concurrent writes to one
+  target: all settle, the file parses, and no temporary is left behind.
+- Regression test included; removing the per-call suffix makes it fail.
+
 ## 0.16.31
 
 - **The two state files are written atomically.** Both used a plain `writeFile`, so a

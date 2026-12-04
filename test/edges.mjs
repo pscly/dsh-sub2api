@@ -1004,6 +1004,29 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BM] 选分组不能只挑便宜的");
+try {
+  const { chooseGroup } = await import("../lib/sub2api/provision.js");
+
+  // Measured on a live gateway: a normal account sees the user-facing openai group at
+  // 6.67x and two others at 1.00x — one belongs to another product line, the other says in
+  // its own description that it is internal-only. Picking by price would send real traffic
+  // to those, so the choice must stay protocol-led.
+  const groups = [
+    { id: 21, name: "用户", platform: "openai", rate_multiplier: 6.67, status: "active" },
+    { id: 25, name: "jeykey", platform: "typesafe", rate_multiplier: 1, status: "active" },
+    { id: 32, name: "GPT巡检", platform: "openai", rate_multiplier: 1, status: "active" },
+    { id: 33, name: "-用户-", platform: "composite", rate_multiplier: 6.7, status: "active" },
+  ];
+  assert.equal(chooseGroup({ groups }), 21, "同协议里取第一个，不按价格挑");
+
+  // An explicit choice still wins, and a single group is not second-guessed.
+  assert.equal(chooseGroup({ forced: 25, groups }), 25);
+  assert.equal(chooseGroup({ groups: [groups[1]] }), 25);
+
+  pass("分组选择", "按协议而非价格，显式选择优先");
+} catch (error) { fail("分组选择", error); }
+
 console.log("\n[BL] 计费倍率不能让用户自己猜");
 try {
   const { Sub2ApiApi } = await import("../lib/sub2api/api.js");

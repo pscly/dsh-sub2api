@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.50
+
+- **The group choice is documented as protocol-led, not price-led, and a test holds it.**
+  A normal account sees four groups on the live gateway: the user-facing openai one at
+  6.67×, another product line at 1.00×, and one whose own description says it is only for
+  internal model checks at 1.00×. Someone optimising for cost would pick the 1.00× group
+  and route real traffic onto infrastructure that is not meant to serve it. The reasoning is
+  now in the function and the behaviour is asserted.
+- No behaviour changed: the plugin already picked the right group. This is a guard against
+  a well-meant "fix".
+
 ## 0.16.49
 
 - **The panel now shows what one unit of usage costs on your key's group.** The gateway

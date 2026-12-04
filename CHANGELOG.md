@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.11
+
+- **The panel works when DSH is not on the same machine.** Every route was gated on
+  a loopback source address, so DSH in Docker, on a home server, or behind a tunnel
+  answered the browser from elsewhere and the panel said
+  `forbidden: loopback-only`. Found by opening a real browser against a published
+  container port — the client half rendered fine and every call was refused.
+  Requests are now allowed from loopback **or** from the same origin DSH served the
+  page from; a cross-site origin is still refused, and JSON is still required for
+  writes, so the CSRF protection is unchanged.
+
 ## 0.16.10
 
 - **Supports DSH 0.2.3.** The manifest declared `engines.dsh: >=0.2.1-rc.2 <0.2.3`,

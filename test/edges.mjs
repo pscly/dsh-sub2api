@@ -997,6 +997,30 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AD] 远程同源可以访问，跨站不行");
+try {
+  const { isSameOriginRequest } = await import("../lib/util.js");
+
+  const req = (headers) => ({ headers });
+  const ok = (headers) => isSameOriginRequest(req(headers));
+
+  // The Docker / home-server case: the browser is on another machine, so the
+  // socket is not loopback, but the page came from this same DSH.
+  assert.equal(ok({ host: "192.168.3.6:3085", origin: "http://192.168.3.6:3085" }), true);
+  assert.equal(ok({ host: "dsh.example.com", origin: "https://dsh.example.com" }), true);
+  // Behind a proxy that rewrites Host, Referer is the same answer.
+  assert.equal(ok({ host: "dsh.example.com", referer: "https://dsh.example.com/settings" }), true);
+
+  // A page on another site must not reach the routes.
+  assert.equal(ok({ host: "192.168.3.6:3085", origin: "https://evil.example" }), false);
+  // Nor may it hide behind a null or missing origin.
+  assert.equal(ok({ host: "192.168.3.6:3085", origin: "null" }), false);
+  assert.equal(ok({ host: "192.168.3.6:3085" }), false);
+  assert.equal(ok({ origin: "http://192.168.3.6:3085" }), false);
+
+  pass("同源判定", "远程可用，跨站拒绝");
+} catch (error) { fail("同源判定", error); }
+
 console.log("\n[AC] 并发 load 不能有人在读完之前先返回");
 try {
   const { mkdtemp, writeFile } = await import("node:fs/promises");

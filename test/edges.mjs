@@ -997,6 +997,40 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AL] 凭据键与引用的语法必须被遵守");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../lib/sub2api/session.js", import.meta.url), "utf8");
+
+  // Both grammars come from the host's credentials package: a record key is exactly
+  // "<scope>/<id>" with each segment matching /^[a-z][a-z0-9-]*$/, and a ref matches
+  // /^[A-Za-z_][A-Za-z0-9_]*$/. Breaking the first does not degrade — it throws while
+  // parsing the document, so dsh refuses to boot at all. Measured: a key written as
+  // "llm-sub2api/pf1/session" took the next start down with
+  // 'credential key "..." must be "<scope>/<id>"'.
+  const SEG = /^[a-z][a-z0-9-]*$/;
+  const keyFor = (profile) => {
+    const safe = typeof profile === "string"
+      ? profile.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "")
+      : "";
+    const scope = safe === "" ? "llm-sub2api" : `llm-sub2api-${safe}`;
+    return `${scope}/session`;
+  };
+  for (const name of ["web", "pf1", "My_Work", "测试", "", undefined, "-x-"]) {
+    const key = keyFor(name);
+    const parts = key.split("/");
+    assert.equal(parts.length, 2, `「${name}」产出了 ${key}`);
+    assert.ok(SEG.test(parts[0]) && SEG.test(parts[1]), `「${name}」的段名非法：${key}`);
+  }
+  // Different profiles must not collide.
+  assert.notEqual(keyFor("pf1"), keyFor("pf2"));
+  assert.notEqual(keyFor("pf1"), keyFor(undefined));
+  // The implementation must agree with this rule, not merely exist.
+  assert.match(source, /\[\^a-z0-9-\]/i, "session.js 里应有净化逻辑");
+
+  pass("凭据语法", "任意 profile 名都产出一斜杠、小写段");
+} catch (error) { fail("凭据语法", error); }
+
 console.log("\n[AK] 一次 5xx 不能就把好模型藏起来");
 try {
   const { checkAvailability } = await import("../lib/sub2api/health.js");

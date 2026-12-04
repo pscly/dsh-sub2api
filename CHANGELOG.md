@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.22
+
+- **Two profiles no longer share one account.** The credential store is a single file
+  per `DSH_HOME` and the session was written under one fixed name, so a profile that
+  had never been signed into answered `loggedIn: true` with the other profile's email,
+  and signing out in one killed the other. Measured on two profiles, then fixed by
+  scoping the record and the key reference to `profileContext.name`.
+- The host parses a record key as exactly `<scope>/<id>` with each segment matching
+  `/^[a-z][a-z0-9-]*$/`. My first attempt wrote `llm-sub2api/pf1/session` and made the
+  next boot fail outright — `credential key "..." must be "<scope>/<id>"` — so the
+  profile goes inside the scope half, sanitized, with the shared name as the fallback
+  when a name cannot be sanitized.
+- A session written before this is read from the shared key once and copied forward, so
+  an existing sign-in survives the upgrade.
+
 ## 0.16.21
 
 - **The availability sweep retries once before hiding a model.** A single 502 was

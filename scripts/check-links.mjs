@@ -1,0 +1,79 @@
+/**
+ * Check that the links this repository publishes still answer.
+ *
+ * A dead link is invisible to tests and to reading: the README renders, the suite passes,
+ * and the visitor clicks into a connection error. Round 47 found one of those by hand — the
+ * GitHub homepage pointed at a domain that had stopped answering — so the sweep is a script
+ * now.
+ *
+ * Not part of `npm test`: this reaches the network, and a checker that fails because a
+ * third party is briefly down teaches people to ignore it. Run it before a release, or when
+ * a link is suspected.
+ * @module dsh-sub2api/scripts/check-links
+ */
+import { readFile, readdir } from "node:fs/promises";
+
+/** Files whose links are published. */
+const DOCS = ["README.md", "README.en.md", "package.json"];
+
+/**
+ * Hosts that answer this repo's egress with a bot challenge but are fine for a reader.
+ * Listed rather than silently allowed, so the report says what was skipped and why.
+ */
+const CHALLENGED = new Set(["www.npmjs.com", "npmjs.com"]);
+
+/** Placeholder hosts used in examples, never meant to resolve. */
+const PLACEHOLDERS = [/^127\.0\.0\.1/, /^localhost/, /^\[::1\]/];
+
+const collect = (text) => [...text.matchAll(/https?:\/\/[^\s)"'<>`\]]+/g)].map((m) => m[0].replace(/[.,;:)]+$/, ""));
+
+const docsDir = new URL("../", import.meta.url);
+const texts = [];
+for (const name of DOCS) texts.push(await readFile(new URL(name, docsDir), "utf8").catch(() => ""));
+for (const name of await readdir(new URL("docs", docsDir)).catch(() => [])) {
+  if (name.endsWith(".md")) texts.push(await readFile(new URL(`docs/${name}`, docsDir), "utf8"));
+}
+
+const urls = [...new Set(texts.flatMap(collect))].sort();
+const skipped = [];
+const dead = [];
+
+const check = async (url) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    // GET, not HEAD: several hosts answer HEAD with 405 and the answer would be a lie.
+    const response = await fetch(url, { method: "GET", redirect: "follow", signal: controller.signal });
+    return response.status;
+  } catch {
+    return 0;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+for (const url of urls) {
+  // `http://127.0.0.1:PORT/...` is not a parseable URL — the port is a placeholder — so the
+  // raw string is tested as well as the parsed host.
+  const host = (() => { try { return new URL(url).hostname; } catch { return ""; } })();
+  const bare = url.replace(/^https?:\/\//, "");
+  if (PLACEHOLDERS.some((pattern) => pattern.test(host) || pattern.test(bare))) {
+    skipped.push([url, "示例地址"]);
+    continue;
+  }
+  if (CHALLENGED.has(host)) {
+    skipped.push([url, "对本机出口有反爬挑战"]);
+    continue;
+  }
+  const status = await check(url);
+  if (status < 200 || status >= 400) dead.push([url, status]);
+  console.log(`  ${String(status).padEnd(4)} ${url}`);
+}
+
+for (const [url, why] of skipped) console.log(`  跳过  ${url}  （${why}）`);
+if (dead.length > 0) {
+  console.error(`\n${dead.length} 个链接有问题：`);
+  for (const [url, status] of dead) console.error(`  ${status}  ${url}`);
+  process.exit(1);
+}
+console.log(`\n${urls.length} 个链接，全部可达（跳过 ${skipped.length} 个）`);

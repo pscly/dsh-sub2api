@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.52
+
+- **`npm run check:links`** — every URL this repository publishes, actually fetched. Round
+  47 found one dead link by hand (the GitHub homepage pointed at a domain that had stopped
+  answering) and nothing in the code or the tests could have caught it: the README rendered,
+  the suite passed, and the visitor got a connection error. Fourteen links across the two
+  READMEs, `docs/` and `package.json` now answer 200.
+- Deliberately not part of `npm test`: it reaches the network, and a check that fails because
+  a third party is briefly down teaches people to ignore it. Placeholder hosts and npmjs.com
+  — which answers this egress with a bot challenge — are listed as skipped with the reason,
+  rather than silently passing.
+
 ## 0.16.51
 
 - **A check for exports nothing reads, and the three it found.** The unused-import check

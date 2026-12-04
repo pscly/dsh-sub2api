@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.10
+
+- **Supports DSH 0.2.3.** The manifest declared `engines.dsh: >=0.2.1-rc.2 <0.2.3`,
+  which the host treats as the only verdict — so 0.2.3-alpha.3 refused the plugin
+  outright. The range is now `<0.3.0`, and the `@deepseek-ai/dsh-*` peers with it.
+  `@deepseek-ai/cordis` went to `>=4.1.0 <5.0.0` because 0.2.3 ships 4.2.
+- `@deepseek-ai/dsh-client-runtime` no longer exists in 0.2.3 and this client never
+  required it — it only ever required `react`. Removed from the inject list.
+- Verified on both: a Docker container running 0.2.3-alpha.3 (status, sign-in 5/5,
+  36 models, real streaming at low/xhigh/max, live pay pricing) and a local
+  0.2.2-rc.5 profile (panel API 200, client still listed).
+
 ## 0.16.9
 
 - The package-contents CI step had been failing for a reason unrelated to the

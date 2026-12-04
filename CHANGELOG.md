@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.29
+
+- **A wrong redeem code answers in Chinese.** The gateway says `redeem code not found`,
+  in English, on the one screen a user reaches by typing a code by hand. Not found,
+  expired and already used now get their own sentence each; the site's wording stays on
+  the cause. Found by sweeping every route against the live gateway — the only one that
+  still returned upstream text.
+
 ## 0.16.28
 
 - **Measuring a large-window model no longer fails outright.** The panel's measurement

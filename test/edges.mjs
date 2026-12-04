@@ -997,6 +997,26 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AS] 兑换码失败要说人话");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const routes = await readFile(new URL("../lib/routes.js", import.meta.url), "utf8");
+
+  // The gateway answers "redeem code not found" in English, on the one screen a user
+  // reaches by typing a code by hand. Verified live before the wording was written.
+  assert.match(routes, /兑换码不正确/, "错误码要有中文说明");
+  assert.match(routes, /已经过期/, "过期与不存在要分开");
+  assert.match(routes, /已经被用过/, "已使用也要分开");
+  // The raw English must not be what the panel shows.
+  assert.doesNotMatch(
+    routes.split("defineRoute(\"POST\", `${ROUTE_PREFIX}/redeem`")[1]?.slice(0, 900) ?? "",
+    /return \{ ok: false, error: said/,
+    "不能把上游原文直接返回",
+  );
+
+  pass("兑换码文案", "不存在 / 过期 / 已使用 三种都分开");
+} catch (error) { fail("兑换码文案", error); }
+
 console.log("\n[AR] 测量时链路承载不了，要给出下界而不是整体失败");
 try {
   const { measureContext } = await import("../lib/sub2api/measure.js");

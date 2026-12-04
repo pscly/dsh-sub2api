@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.8
+
+- **`catalog.load()` was not safe to call twice, and every boot calls it twice.**
+  It set `loaded = true` before awaiting the read, so the second caller returned
+  immediately with an empty catalogue. The default-model step reads that empty
+  catalogue as "this gateway serves nothing" and adopts the built-in
+  `deepseek-flash` — on a self-hosted gateway that does not have it, the user's
+  first message then fails. Both callers now share one read.
+- The default-model test only passed on a machine whose `DSH_HOME` already had the
+  plugin's state; it failed on CI for five runs before I reproduced it locally with
+  a clean `DSH_HOME`. The regression test asserts what the *second* caller sees when
+  its own await resolves, which is the only shape that catches this.
+
 ## 0.16.7
 
 - **Clicking the balance badge at zero no longer opens the payment page on the

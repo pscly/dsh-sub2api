@@ -997,6 +997,49 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AC] 并发 load 不能有人在读完之前先返回");
+try {
+  const { mkdtemp, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { ModelCatalog: Catalog } = await import("../lib/sub2api/catalog.js");
+
+  const dir = await mkdtemp(join(tmpdir(), "sub2api-race-"));
+  const cache = join(dir, "models.json");
+  await writeFile(cache, JSON.stringify({
+    base: "https://race.example", fetchedAt: Date.now(),
+    models: [{ id: "glm-5.3", name: "glm-5.3" }],
+  }));
+
+  const catalog = new Catalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => cache,
+    visibleModels: () => [], selection: () => [],
+    contextWindow: () => undefined, defaultContextWindow: () => undefined,
+    apiKey: async () => "k", apiBase: () => "https://race.example",
+    logger: { info() {}, warn() {} },
+  });
+
+  // Two effects call load() at once on every boot. The second used to return
+  // immediately because `loaded` was set before the read finished, leaving it
+  // with an empty catalogue — and the default-model step reads that as "this
+  // gateway serves nothing".
+  // The bug is what the *second* caller sees when its own await resolves, so
+  // awaiting both together would hide it: Promise.all waits for the first one
+  // regardless, by which time the catalogue is filled.
+  const first = catalog.load();
+  const second = catalog.load();
+  await second;
+  assert.deepEqual(
+    catalog.visible().map((m) => m.id),
+    ["glm-5.3"],
+    "第二个调用者返回时也要能看到模型，而不是空目录",
+  );
+  await first;
+
+  pass("并发 load", "共享同一次读取，没人拿到空目录");
+} catch (error) { fail("并发 load", error); }
+
 console.log("\n[AB] gpt-6 也有思考档位，且不提供上游拒绝的档");
 try {
   const { effortsFor, REASONING_HINTS } = await import("../lib/constants.js");

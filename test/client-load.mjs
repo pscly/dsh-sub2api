@@ -317,7 +317,9 @@ const savedFetch = globalThis.fetch;
 try {
   const tab = rechargeFixture({ rechargeMultiplier: 3, rechargeTiers: [{ minYuan: 75, rate: 0.4 }] });
   tab.render();
-  assert.equal(tab.credit(), "¥60.00");
+  // The default amount is the smallest preset (10), not a number baked into the component:
+  // on a site whose presets start at 50, a hardcoded 20 left no tile looking selected.
+  assert.equal(tab.credit(), "¥30.00");
   tab.tile(100).props.onClick();
   tab.render();
   assert.equal(tab.credit(), "¥250.00");

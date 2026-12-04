@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.55
+
+- **The recharge amount now starts at the pay centre's smallest preset instead of a hardcoded
+  20.** On a site whose presets are `[50, 100]`, 20 is not in the list: no tile looks selected
+  while the custom field shows a number the site never offered. The component starts from the
+  bundled smallest preset, adopts the site's own once the price table arrives, and leaves the
+  amount alone as soon as the user picks a tile or types — so a late response cannot overwrite
+  a deliberate choice. Here the presets are `[10, 20, 50, 100, 200, 500]`, so the first thing
+  a new user sees is the ¥10 option.
+- Side effect worth naming: the initial estimate drops from ¥60 to ¥30 at the test's 3× rate,
+  because 10 is now the selected amount rather than 20. The assertion was updated to say so
+  rather than to keep the old number.
+
 ## 0.16.54
 
 - **`npm run check:pack`** packs a real tarball, unpacks it in a temporary directory, and

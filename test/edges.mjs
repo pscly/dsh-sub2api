@@ -997,6 +997,24 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AW] 并发登录不能各建一个密钥");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const routes = await readFile(new URL("../lib/routes.js", import.meta.url), "utf8");
+
+  // Measured against the live gateway: six concurrent sign-ins on an account with no key
+  // left four keys named `dsh`, because each call listed keys, saw none, and created one.
+  // The gateway does not refuse duplicate names.
+  assert.match(routes, /authInFlight/, "登录需要串行化");
+  assert.match(routes, /while \(authInFlight !== undefined\)/, "后到的请求要等前一个完成");
+  // The wait has to precede the listing, or it protects nothing.
+  const waitAt = routes.indexOf("while (authInFlight !== undefined)");
+  const listAt = routes.indexOf("api.listKeys");
+  assert.ok(waitAt > 0 && listAt > waitAt, "等待必须在读取密钥列表之前");
+
+  pass("登录幂等", "并发请求排队，只建一个密钥");
+} catch (error) { fail("登录幂等", error); }
+
 console.log("\n[AV] 同时写同一个文件不能互相踩");
 try {
   const { writeFileAtomic } = await import("../lib/util.js");

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.33
+
+- **Concurrent sign-ins no longer create one key each.** Sign-in and provisioning were not
+  serialised, so two calls on an account with no key each listed, each saw nothing, and
+  each created one. Measured against the live gateway: **six concurrent requests left four
+  keys named `dsh`** on the account, and the gateway does not refuse duplicate names — the
+  user would have to clean them up by hand, and only one of them is ever recorded as ours.
+  Sign-in now queues behind any call already running and re-reads afterwards; the same six
+  concurrent requests now leave exactly one key.
+
 ## 0.16.32
 
 - **The atomic write added in 0.16.31 failed when two writes overlapped.** Its temporary

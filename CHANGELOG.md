@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.49
+
+- **The panel now shows what one unit of usage costs on your key's group.** The gateway
+  reports `effective_rate_multiplier` — **6.67** on the pay-as-you-go group here, against
+  1.00 on the subscription groups — and the diagnose route fetched it only to check that
+  the key was grouped, then threw the number away. So the only money figure a buyer saw was
+  "到账 2.4 倍", with no way to learn that usage also drains 6.67× faster. The balance area
+  shows `计费 ×6.67` whenever the rate is not 1, and says nothing when the gateway reports
+  none.
+- Found by looking at the gateway rather than the code: the groups table shows the
+  subscription groups are exclusive and pay-as-you-go is 6.67×, so a new user's key lands
+  on the expensive one and the two multipliers never appeared in the same place.
+
 ## 0.16.48
 
 - **A panel request can no longer wait forever.** Every host-side call had a deadline; the

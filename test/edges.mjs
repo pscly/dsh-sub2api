@@ -1004,6 +1004,34 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BL] 计费倍率不能让用户自己猜");
+try {
+  const { Sub2ApiApi } = await import("../lib/sub2api/api.js");
+  const api = new Sub2ApiApi({
+    apiBase: () => "https://x", timeoutMs: () => 5000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      object: "sub2api.key_billing", effective_rate_multiplier: 6.67,
+      resolved_rate_multiplier: 6.67, group_rate_multiplier: 6.67,
+    }), { status: 200, headers: { "content-type": "application/json" } }),
+  });
+  // Captured from the live gateway: 6.67 on the pay-as-you-go group against 1.00 on the
+  // subscription ones, and the panel used to discard it.
+  assert.deepEqual(await api.billingRate("k"), { rateMultiplier: 6.67 });
+
+  const missing = new Sub2ApiApi({
+    apiBase: () => "https://x", timeoutMs: () => 5000,
+    fetchImpl: async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+  });
+  assert.deepEqual(await missing.billingRate("k"), {}, "没有倍率时不该编一个");
+
+  const { readFile: readText } = await import("node:fs/promises");
+  const client = await readText(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.match(client, /计费 ×/, "面板要显示倍率");
+  assert.match(client, /rateMultiplier\s*!==\s*1|rateMultiplier\) !== 1/, "倍率为 1 时不必显示");
+
+  pass("计费倍率", "读到就显示，读不到不编");
+} catch (error) { fail("计费倍率", error); }
+
 console.log("\n[BK] 面板请求不能无限等下去");
 try {
   const { readFile } = await import("node:fs/promises");

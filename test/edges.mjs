@@ -1004,6 +1004,34 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BN] 用到的样式类必须有定义");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+
+  // Four classes were applied in markup with no selector anywhere: a native grey button
+  // beside a designed balance, a row that never laid out, an unstyled note, and the rate
+  // chip added in 0.16.49. Tests check logic; nothing looked at the stylesheet.
+  // Selectors and @keyframes both make a name real; `animation: s2a-pulse` refers to the
+  // latter, and treating it as a missing class would be a false alarm.
+  const defined = new Set([
+    ...[...client.matchAll(/\.(s2a-[a-zA-Z0-9-]+)/g)].map((m) => m[1]),
+    ...[...client.matchAll(/@keyframes\s+(s2a-[a-zA-Z0-9-]+)/g)].map((m) => m[1]),
+  ]);
+  const used = new Set();
+  for (const match of client.matchAll(/className:\s*"([^"]+)"/g)) {
+    for (const token of match[1].split(/\s+/)) if (token.startsWith("s2a-")) used.add(token);
+  }
+  for (const match of client.matchAll(/"([^"]*\bs2a-[a-zA-Z0-9-]+\b[^"]*)"/g)) {
+    for (const token of match[1].split(/\s+/)) if (token.startsWith("s2a-")) used.add(token);
+  }
+  // Template-literal prefixes (`s2a-btn-${variant}`) end in a dash; they are not classes.
+  const missing = [...used].filter((name) => !name.endsWith("-") && !defined.has(name)).sort();
+  assert.deepEqual(missing, [], `这些类没有样式：${missing.join(", ")}`);
+
+  pass("样式类名", `${used.size} 个类都有对应选择器`);
+} catch (error) { fail("样式类名", error); }
+
 console.log("\n[BM] 选分组不能只挑便宜的");
 try {
   const { chooseGroup } = await import("../lib/sub2api/provision.js");

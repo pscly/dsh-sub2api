@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.53
+
+- **Four classes were applied in markup with no selector anywhere**, so they rendered as the
+  browser's defaults: the refresh button beside the balance was a native grey button next to
+  a designed number, the "inline row" never laid out, the note had no rhythm, and the billing
+  rate chip added in 0.16.49 was plain text. All four are styled now, matching the tokens the
+  rest of the panel uses.
+- Found by comparing the class names in `lib/client.js` against the selectors in the same
+  file — the 101 existing tests check logic, and nothing looked at the stylesheet. A test now
+  fails when a class is used and not defined, counting `@keyframes` as a definition so
+  animations are not reported as missing.
+
 ## 0.16.52
 
 - **`npm run check:links`** — every URL this repository publishes, actually fetched. Round

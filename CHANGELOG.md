@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.58
+
+- `npm run check:all` runs the four release checks in one command — unused imports, exports
+  nothing reads, the packed tarball's contents and its imports, and every published link.
+  Kept separate from `npm test` because one of them reaches the network.
+
 ## 0.16.57
 
 - **The dark-mode screenshot is gone rather than stale.** `panel-dark.png` was captured when

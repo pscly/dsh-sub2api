@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.35
+
+- **A connection that stalls or dies mid-reply now says so in Chinese.** A local fake
+  gateway that accepts and never answers, one that sends half a body and closes, and a
+  stream that goes quiet after the first chunk each produced either a bare
+  `请求超时或已取消` or the runtime's own English: `terminated`, `This operation was
+  aborted`, `fetch failed`. The idle timer's AbortError and a socket's `terminated` /
+  `UND_ERR_*` are now recognised as transport failures, and the timeout message names
+  `requestTimeoutMs` so there is a next step.
+- A raw detail that is only runtime noise is no longer appended, because `原始信息：
+  terminated` tells the reader nothing. The cause object still carries it.
+
 ## 0.16.34
 
 - **Clicking measure twice no longer pays for the walk twice.** Measuring spends real

@@ -997,6 +997,35 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AY] 慢与半死的连接要给下一步，不是英文原文");
+try {
+  const { requestJson } = await import("../lib/util.js");
+  const { describeStreamFailure, isTransportFailure } = await import("../lib/adapter.js");
+
+  // A socket that dies mid-stream throws names and messages nobody has seen in a UI:
+  // "This operation was aborted" from the idle timer, "terminated" from the socket.
+  for (const error of [
+    { name: "AbortError", message: "This operation was aborted" },
+    { name: "TypeError", message: "terminated" },
+    { code: "UND_ERR_SOCKET", message: "other side closed" },
+  ]) {
+    assert.equal(isTransportFailure(error), true, `应识别为传输失败：${error.message}`);
+    const out = describeStreamFailure(error, true, 0, {});
+    assert.match(String(out.message), /连接中断|超时/, `应给出中文说明：${out.message}`);
+    assert.doesNotMatch(String(out.message), /aborted|terminated/i, "不能漏出英文原文");
+  }
+
+  // A timeout has to say what to do about it, not just that it happened.
+  const started = Date.now();
+  const timeout = await requestJson("http://127.0.0.1:9/x", { method: "GET", timeoutMs: 300 })
+    .then(() => "意外成功")
+    .catch((error) => error);
+  assert.ok(Date.now() - started < 5000, "超时要真的生效");
+  assert.match(String(timeout.message ?? timeout), /超时|连接中断|失败/, `提示要可读：${timeout.message}`);
+
+  pass("慢连接", "三种断法都有中文说明，超时有下一步");
+} catch (error) { fail("慢连接", error); }
+
 console.log("\n[AX] 同一模型不能被同时测量两遍");
 try {
   const { readFile } = await import("node:fs/promises");

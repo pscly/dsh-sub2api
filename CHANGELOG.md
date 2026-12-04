@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.54
+
+- **`npm run check:pack`** packs a real tarball, unpacks it in a temporary directory, and
+  checks that the files the host needs are there and that every relative import inside the
+  package resolves. That is the one thing the repository's own tests cannot see: they read
+  the working tree, where a module left out of `files` still exists. Verified in both
+  directions — with `lib` removed from `files` it names the six modules that vanished, and it
+  no longer crashes on the missing directory while doing so.
+- The published 0.16.51 tarball was checked first: 9 required files present, 20 modules, every
+  relative import resolving.
+
 ## 0.16.53
 
 - **Four classes were applied in markup with no selector anywhere**, so they rendered as the

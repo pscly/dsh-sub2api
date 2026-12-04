@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.40
+
+- **`docs/host-constraints.md` now says how to override this plugin's config**: the id is
+  the entry inside the bundle (`llm-sub2api`), not the package name and not the provider
+  name. Getting it wrong is silent — the patch is ignored and the plugin keeps using
+  defaults — which is how a test aimed at an unreachable gateway registered an account on
+  the real one. Verified the three states that matter while finding it: offline sign-in
+  (connection dropped, with a next step), offline with a session (built-in fallback model
+  plus the same sentence), and a key deleted on the gateway (rebuild guidance).
+- A test compares the ids in the doc's examples against the bundle's own `insert` list, so
+  an example cannot drift into something that silently does nothing.
+
 ## 0.16.39
 
 - **A zero-balance account now gets the recharge sentence instead of English.** That state

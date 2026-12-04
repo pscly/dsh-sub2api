@@ -1000,6 +1000,28 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BD] 文档里写的配置 id 必须是包里真实的那一个");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const doc = await readFile(new URL("../docs/host-constraints.md", import.meta.url), "utf8");
+  const bundle = await readFile(new URL("../cordis.patch.yml", import.meta.url), "utf8");
+
+  // The config id is the entry id inside the bundle (`llm-sub2api`), not the package name
+  // and not the provider name. Getting it wrong is silent: the patch is ignored and the
+  // plugin keeps using defaults, which is how a "test against an unreachable gateway"
+  // ended up registering an account on the real one.
+  assert.match(bundle, /- id: llm-sub2api/, "包里的条目 id 应当是 llm-sub2api");
+  assert.match(doc, /- id: llm-sub2api/, "文档示例要用同一个 id");
+  const claims = doc.match(/- id: ([a-z0-9-]+)/g) || [];
+  assert.ok(claims.length > 0, "文档里应有可复制的示例");
+  for (const line of claims) {
+    const id = line.replace("- id: ", "");
+    assert.match(bundle, new RegExp(`- id: ${id}`), `文档示例用了 ${id}，但包里没有这个条目`);
+  }
+
+  pass("配置 id 一致", "文档示例与包内条目 id 相同");
+} catch (error) { fail("配置 id 一致", error); }
+
 console.log("\n[BC] 零余额是大多数真实用户的状态，提示要对");
 try {
   const { readableMessage } = await import("../lib/util.js");

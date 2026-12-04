@@ -164,7 +164,35 @@ DSH 跑在 Docker、服务器或隧道后面时，面板会显示
 
 ---
 
-## 9. 凭据键不是无限的
+## 9. 配置补丁的 id 是 `llm-sub2api`，不是包名
+
+要覆盖本插件的配置（比如把 `apiBase` 指向测试网关），写在 profile 的
+`cordis.patch.yml` 里：
+
+```yaml
+- id: llm-sub2api
+  config:
+    apiBase: http://127.0.0.1:9
+```
+
+`id` 必须用**包内条目 id**（`llm-sub2api`，定义在本包的 `cordis.patch.yml` 的
+`insert` 段），不是 npm 包名 `dsh-sub2api`，也不是 provider 名 `sub2api`。
+
+**当时的错**：先写了包名 `dsh-sub2api`，又试了 provider 名 `sub2api`，两个都不匹配。
+
+**可观察失败**：**没有任何报错**。补丁被安静地忽略，插件照旧连生产网关——我第一次这么测
+的时候，本来想验证「网关不可达」，结果在真实网关上注册了一个测试账号（已删除）。
+配置不生效不会告诉你，只会用默认值继续跑，所以**改完配置先验证它真的生效**：
+
+```bash
+curl -s -b cookies.txt http://127.0.0.1:PORT/api/sub2api/status | jq .data.apiBase
+```
+
+返回的还是生产地址，就说明补丁没匹配上。
+
+---
+
+## 10. 凭据键不是无限的
 
 `profileContext` 只在真实宿主里提供；测试和工具里没有。所有使用点都必须可选，
 拿不到就退回共享名——否则纯 Node 环境（单测、脚本）直接抛异常。

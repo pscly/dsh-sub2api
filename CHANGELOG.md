@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.16
+
+- **A key that stopped working on the gateway says so, in one sentence.** Deleted,
+  rotated, or issued without a group — the chat surfaced
+  `the endpoint answered 401 Unauthorized: {"code":"INVALID_API_KEY",...}` in English
+  inside a Chinese panel, with no next step. It now points at 重建密钥, and keeps a
+  separate message for the deleted-group case, which needs the same action for a
+  different reason.
+
 ## 0.16.15
 
 - **A password the site rejects no longer shows a Go struct dump.** When our checks

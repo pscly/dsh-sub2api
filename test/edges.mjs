@@ -997,6 +997,32 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AG] 密钥在站点侧失效要给下一步");
+try {
+  const { describeStreamFailure } = await import("../lib/adapter.js");
+
+  // What the gateway actually returns once a key is deleted or rotated; captured
+  // live, and previously shown to the user as this English JSON blob.
+  const raw = {
+    code: "AUTH", status: 401,
+    message: 'the endpoint answered 401 Unauthorized: {"code":"INVALID_API_KEY","message":"Invalid API key"}',
+  };
+  const out = describeStreamFailure(raw, false, 0);
+  assert.equal(out.code, "invalid_api_key", `code=${out.code}`);
+  assert.match(String(out.message), /失效/);
+  assert.match(String(out.message), /重建/, "要指向可执行的动作");
+  assert.doesNotMatch(String(out.message), /INVALID_API_KEY|Unauthorized/, "不能把原始 JSON 丢给用户");
+
+  // A key with no group is a different condition and must keep its own message.
+  const grouped = describeStreamFailure(
+    { code: "AUTH", status: 403, message: '{"code":"GROUP_DELETED","message":"API Key 所属分组已删除"}' },
+    false, 0,
+  );
+  assert.equal(grouped.code, "group_deleted");
+
+  pass("密钥失效可读", "指向重建，且与分组失效区分开");
+} catch (error) { fail("密钥失效可读", error); }
+
 console.log("\n[AF] 站点校验报错不能把结构体转储丢给用户");
 try {
   const { loginOrRegister } = await import("../lib/sub2api/auth.js");

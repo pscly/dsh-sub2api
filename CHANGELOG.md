@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.21
+
+- **The availability sweep retries once before hiding a model.** A single 502 was
+  enough to remove a working model from the picker for fifteen minutes. Measured
+  while probing: `claude-haiku-5-5` answered 200 three times in a row after an earlier
+  request to the same route had produced a 502 — a gateway returning one for a bad
+  upstream pick, or Cloudflare for a body it refuses. Two in a row is now the verdict;
+  4xx still never retries, because that is about the request.
+- **Signing in sweeps availability right away**, in the background. The sweep had only
+  its own timer, so a user who signed in after that tick looked at a picker holding
+  dead models for up to five minutes. Verified: 25 seconds after a fresh sign-in, 5 of
+  36 models were hidden.
+
 ## 0.16.20
 
 - The `sub2api_models` tool carried the same problem as the slash command: a bare

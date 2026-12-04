@@ -997,6 +997,43 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AK] 一次 5xx 不能就把好模型藏起来");
+try {
+  const { checkAvailability } = await import("../lib/sub2api/health.js");
+
+  const script = (answers) => {
+    let i = 0;
+    globalThis.fetch = async () => {
+      const answer = answers[Math.min(i++, answers.length - 1)];
+      if (answer === "ok") return new Response("{}", { status: 200 });
+      return new Response("<html>502 Bad Gateway</html>", { status: answer });
+    };
+  };
+
+  // One 502 then a 200 is a transient: the model stays usable.
+  script([502, "ok"]);
+  let result = await checkAvailability({ apiBase: "https://x", apiKey: "k", models: ["flaky"] });
+  assert.equal(result.get("flaky").ok, true, "瞬时 5xx 后恢复应算可用");
+
+  // Two in a row is a verdict.
+  script([502, 502]);
+  result = await checkAvailability({ apiBase: "https://x", apiKey: "k", models: ["dead"] });
+  assert.equal(result.get("dead").ok, false, "连续两次 5xx 才算不可用");
+
+  // A 400 is about the request, so it never hides anything and never retries.
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return new Response("bad", { status: 400 }); };
+  result = await checkAvailability({ apiBase: "https://x", apiKey: "k", models: ["strict"] });
+  assert.equal(result.get("strict").ok, true);
+  assert.equal(calls, 1, "4xx 不该重试");
+
+  pass("健康探测抗抖动", "瞬时 5xx 重试一次，4xx 不重试");
+} catch (error) { fail("健康探测抗抖动", error); }
+finally {
+  const { createFakeGateway } = await import("./fake-world.mjs").catch(() => ({ createFakeGateway: undefined }));
+  void createFakeGateway;
+}
+
 console.log("\n[AJ] Agent 工具也要标出容量来源");
 try {
   const { buildTools } = await import("../lib/tools.js");

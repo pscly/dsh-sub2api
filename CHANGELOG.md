@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.15
+
+- **A password the site rejects no longer shows a Go struct dump.** When our checks
+  pass and the deployment's are stricter, the gateway answers
+  `Invalid request: Key: 'RegisterRequest.Password' Error:Field validation for
+  'Password' failed on the 'min' tag`. Worse, that 400 contains the word "password",
+  so it was read as a credential rejection and the plugin tried to register — the
+  one path guaranteed to fail differently. It now says 密码不符合站点要求：至少 6 位，
+  且不能与邮箱相同, and a bad address gets its own sentence. Both were reproduced
+  against the live gateway first.
+
 ## 0.16.14
 
 - **The two places that declare the supported DSH range disagreed.** `engines.dsh`

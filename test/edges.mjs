@@ -997,6 +997,42 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AF] 站点校验报错不能把结构体转储丢给用户");
+try {
+  const { loginOrRegister } = await import("../lib/sub2api/auth.js");
+  const { Sub2ApiError } = await import("../lib/util.js");
+
+  // Exactly what the gateway answers when its own password rule is stricter than
+  // ours, captured from a live call.
+  const dump = (field) =>
+    new Sub2ApiError(
+      `Invalid request: Key: 'RegisterRequest.${field}' Error:Field validation for '${field}' failed on the 'min' tag`,
+      { status: 400, code: "http_400" },
+    );
+  const api = {
+    login: async () => { throw dump("Password"); },
+    register: async () => { throw dump("Password"); },
+  };
+  const passwordCase = await loginOrRegister({ api, email: "a@b.cc", password: "123" })
+    .then(() => "意外成功")
+    .catch((e) => e);
+  assert.equal(passwordCase.code, "invalid_password", `code=${passwordCase.code}`);
+  assert.match(String(passwordCase.message), /密码不符合站点要求/);
+  assert.doesNotMatch(String(passwordCase.message), /Field validation|Key: /, "不能漏出结构体");
+
+  const emailApi = {
+    login: async () => { throw dump("Email"); },
+    register: async () => { throw dump("Email"); },
+  };
+  const emailCase = await loginOrRegister({ api: emailApi, email: "nope", password: "SomePass-1" })
+    .then(() => "意外成功")
+    .catch((e) => e);
+  assert.equal(emailCase.code, "invalid_email");
+  assert.doesNotMatch(String(emailCase.message), /Field validation/);
+
+  pass("校验报错可读", "密码/邮箱两种都翻译，且不漏结构体");
+} catch (error) { fail("校验报错可读", error); }
+
 console.log("\n[AE] 两处版本声明必须一致");
 try {
   const { readFile } = await import("node:fs/promises");

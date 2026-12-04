@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.24
+
+- **A test now holds every host method call to a list read off the installed
+  packages.** Two rounds in a row went wrong by inventing one — `writeRecord` does not
+  exist on the credential provider, and its TypeError took the panel down after an
+  upgrade. The allow-list covers 7 services and the calls are grepped out of `lib/`, so
+  a method that only seems like it should exist fails here instead of on a user's
+  first page load. Verified by planting `credentials.writeRecord` and watching it name
+  the method and the file.
+
 ## 0.16.23
 
 - **0.16.22 broke the panel for anyone upgrading with an existing session.** Its

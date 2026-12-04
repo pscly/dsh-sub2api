@@ -997,6 +997,48 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AN] 只能调用宿主真实存在的服务方法");
+try {
+  const { readFile, readdir } = await import("node:fs/promises");
+
+  // Read off the installed host packages, not from memory: dsh-credentials exposes
+  // readRecord/modifyRecord/deleteRecord/set/resolve/unset/has, and dsh-llm exposes
+  // registerAdapter/registerConfigurableProviders/registerModelDiscovery. Two rounds
+  // in a row went wrong by inventing one — `writeRecord` does not exist and its
+  // TypeError took the whole panel down after an upgrade.
+  const surface = {
+    credentials: ["readRecord", "modifyRecord", "deleteRecord", "set", "resolve", "unset", "has"],
+    llm: ["registerAdapter", "registerConfigurableProviders", "registerModelDiscovery"],
+    commands: ["register"],
+    tools: ["register"],
+    webServer: ["register"],
+    systemPrompt: ["section"],
+    agentDefaultModel: ["currentSelection", "saveSelection"],
+  };
+
+  const files = [];
+  for (const dir of ["../lib", "../lib/sub2api"]) {
+    for (const name of await readdir(new URL(dir, import.meta.url))) {
+      if (name.endsWith(".js")) files.push(new URL(`${dir}/${name}`, import.meta.url));
+    }
+  }
+
+  const offenders = [];
+  for (const file of files) {
+    const text = await readFile(file, "utf8");
+    for (const [service, allowed] of Object.entries(surface)) {
+      const calls = [...text.matchAll(new RegExp(`\\b${service}\\.([a-zA-Z]+)\\(`, "g"))]
+        .map((match) => match[1]);
+      for (const method of calls) {
+        if (!allowed.includes(method)) offenders.push(`${service}.${method} → ${file.pathname.split("/").pop()}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `调用了宿主没有的方法：${offenders.join("，")}`);
+
+  pass("宿主接口白名单", `${Object.keys(surface).length} 个服务，全部方法都核对过`);
+} catch (error) { fail("宿主接口白名单", error); }
+
 console.log("\n[AM] 升级不该把人登出，也不该让面板报错");
 try {
   const { SessionStore } = await import("../lib/sub2api/session.js");

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.45
+
+- **A measured window is now marked as measured only on the gateway it was measured on.**
+  The table was probed against `sub.svpai.net`, and the plugin advertised working against
+  any sub2api deployment — where the same model id may front an upstream with a smaller
+  window. Trusting our number there is exactly the over-claim my own notes call the
+  dangerous direction, because the host then compacts too late and the upstream answers 400
+  mid-conversation. Elsewhere the figure is kept and labelled 参考, like the open
+  registry's.
+- `MEASURED_BASE` is written into the generated table (and by
+  `scripts/build-model-registry.mjs`), so the rule survives a regeneration.
+- Two tests carried the old assumption and were updated rather than worked around: the
+  source-order test now declares its base, and the smoke harness — a local stand-in, not
+  the measured gateway — now expects 参考.
+
 ## 0.16.44
 
 - **A discount the plugin guessed at is labelled as a guess.** The checkout bar showed

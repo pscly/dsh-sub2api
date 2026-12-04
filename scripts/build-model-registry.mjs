@@ -104,6 +104,11 @@ const entries = rows
   })
   .join("\n");
 
+// The gateway these measurements came from. A window probed here says nothing about a
+// different deployment serving a model with the same id, so the constant is written into
+// the table and consulted at resolve time.
+const measuredBase = process.env.SUB2API_MEASURE_BASE ?? "https://sub.svpai.net";
+
 const file = `/**
  * Model facts: context window and output cap, per model id.
  *
@@ -125,6 +130,8 @@ const file = `/**
  *
  * @type {Record<string, {contextWindow: number, maxTokens?: number, source: "measured"|"open"}>}
  */
+export const MEASURED_BASE = ${JSON.stringify(measuredBase)};
+
 export const MODEL_REGISTRY = {
 ${entries}
 };

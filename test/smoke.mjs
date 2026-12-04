@@ -195,7 +195,10 @@ try {
   const withoutUpstreamContext = measured.models.find((m) => m.id === "deepseek-v4.1-flash");
   assert.ok(withoutUpstreamContext, "上游没声明容量的模型也要出现在列表里");
   assert.equal(withoutUpstreamContext.contextWindow, 1048576, "应使用实测容量而不是默认 128k");
-  assert.equal(withoutUpstreamContext.contextSource, "known", "来源要标成实测");
+  // This harness points at a local stand-in, which is not the gateway the table was
+  // measured on, so the standing is "reference" rather than "measured" — see [BH]. The
+  // window is still the measured number, which is what the assertion above checks.
+  assert.equal(withoutUpstreamContext.contextSource, "registry", "异网关应标为参考");
   assert.deepEqual(before.allowed, [], "默认不限制");
 
   const only = await json(harness.base, "/api/sub2api/models/visible", { ids: ["glm-5.2"] });

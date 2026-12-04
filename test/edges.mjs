@@ -234,6 +234,7 @@ try {
 console.log("\n[J] 每个模型都必须有上下文窗口");
 try {
   const { ModelCatalog, knownContext } = await import("../lib/sub2api/catalog.js");
+  const { MEASURED_BASE } = await import("../lib/model-registry.js");
   const { DEFAULT_CONTEXT_WINDOW } = await import("../lib/constants.js");
 
   // Measured on the gateway: 1,048,576 tokens.
@@ -255,6 +256,9 @@ try {
     contextWindow: () => undefined,
     defaultContextWindow: () => undefined,
     apiKey: async () => undefined,
+    // The measured table belongs to one gateway; declare it so this stays a test of the
+    // source order rather than of the cross-gateway rule (that is [BH]).
+    apiBase: () => MEASURED_BASE,
     logger: { info() {}, warn() {} },
   });
 
@@ -1000,6 +1004,36 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BH] 实测容量只对测它的那个网关成立");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const { MEASURED_BASE } = await import("../lib/model-registry.js");
+
+  const resolveFor = (base) => {
+    const catalog = new ModelCatalog({
+      api: { gatewayModels: async () => ({ data: [] }) },
+      cachePath: () => `/tmp/edge-gw-${Math.random()}.json`,
+      visibleModels: () => [], selection: () => [], contextWindow: () => undefined,
+      defaultContextWindow: () => undefined, apiKey: async () => "k", apiBase: () => base,
+      logger: { info() {}, warn() {} },
+    });
+    catalog.models = [{ id: "gpt-6.2-sol", name: "gpt-6.2-sol" }];
+    return catalog.visible()[0];
+  };
+
+  // A window probed against our gateway says nothing about a different deployment serving
+  // the same model id: their upstream may be smaller, and over-claiming ends in a 400.
+  const here = resolveFor(MEASURED_BASE);
+  assert.equal(here.contextSource, "known", "同一个网关才算实测");
+  assert.equal(resolveFor(`${MEASURED_BASE}/v1`).contextSource, "known", "末尾 /v1 不该改变判定");
+  assert.equal(resolveFor("https://my-own-gw.example.com").contextSource, "registry",
+    "别的网关要降级为参考");
+  // The number stays useful; only its standing changes.
+  assert.equal(resolveFor("https://my-own-gw.example.com").contextWindow, here.contextWindow);
+
+  pass("容量归属", "同网关实测，异网关参考");
+} catch (error) { fail("容量归属", error); }
+
 console.log("\n[BG] 几百个模型时命令不能刷屏");
 try {
   const { commandDefinition } = await import("../lib/commands.js");

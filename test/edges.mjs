@@ -997,6 +997,26 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BA] README 里点名的版本必须真实存在");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const readmeEn = await readFile(new URL("../README.en.md", import.meta.url), "utf8");
+  const log = await readFile(new URL("../CHANGELOG.md", import.meta.url), "utf8");
+
+  // The "what changed" tables name a release per row. A row pointing at a version that
+  // never shipped, or at one whose entry says something else, is worse than no table:
+  // it tells the reader the fix exists when it may not.
+  for (const [name, text] of [["README.md", readme], ["README.en.md", readmeEn]]) {
+    const cited = [...new Set([...text.matchAll(/\| (0\.16\.\d+)/g)].map((m) => m[1]))];
+    assert.ok(cited.length >= 10, `${name} 的变化表太短：${cited.length} 条`);
+    const missing = cited.filter((version) => !log.includes(`## ${version}\n`));
+    assert.deepEqual(missing, [], `${name} 引用了 CHANGELOG 里没有的版本：${missing.join(",")}`);
+  }
+
+  pass("变化摘要可追溯", "两版 README 引用的版本都在 CHANGELOG 里");
+} catch (error) { fail("变化摘要可追溯", error); }
+
 console.log("\n[AZ] HTTP 200 里包着的错误也要能读");
 try {
   const { Sub2ApiApi } = await import("../lib/sub2api/api.js");

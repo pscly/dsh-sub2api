@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.37
+
+- **Both READMEs now open with what the recent versions changed, in user terms.** The
+  engineering log is accurate and unreadable if you are deciding whether to upgrade: it
+  says "the credential store is a single file per DSH_HOME" where the reader needs
+  "two profiles shared one account and a sign-out hit both". Fifteen releases are grouped
+  into what could lose data, what you could not read, what got in the way, and what
+  stopped it installing.
+- A test holds the tables to the log: every version they cite must have an entry, so a
+  row cannot advertise a release that never shipped.
+
 ## 0.16.36
 
 - **A failure wrapped in HTTP 200 is explained now.** Plenty of gateways answer 200 with

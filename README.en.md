@@ -157,6 +157,51 @@ Inside Docker, DSH has to bind the container interface or the published port for
 dsh web --host <container-ip> --port 3080 --trusted-host <host:port>
 ```
 
+## What the recent versions actually changed
+
+The engineering log lives in [CHANGELOG.md](CHANGELOG.md). This section only lists what
+you would notice, and every row came from reproducing the problem first.
+
+### Things that could lose your data
+
+| Version | Before | Now |
+|---|---|---|
+| 0.16.30 | A key named `dsh` that the plugin did not create was **deleted** and replaced | only its own key is removed |
+| 0.16.31 | A crash mid-write left half a JSON file — allowlist and overrides gone | atomic write: old contents or new |
+| 0.16.33 | Two sign-ins at once left **several keys with the same name** on the account | exactly one |
+
+### Things you could not read
+
+| Version | Before | Now |
+|---|---|---|
+| 0.16.35 | `terminated`, `This operation was aborted` | the connection dropped, and which timeout to raise |
+| 0.16.36 | `Insufficient balance` | out of balance, with the button that fixes it |
+| 0.16.29 | `redeem code not found` | wrong / expired / already used, separately |
+| 0.16.15 | `Invalid request: Key: 'RegisterRequest.Password'` | the password does not meet the site's rule |
+| 0.16.16 | `{"code":"INVALID_API_KEY"}` | the key stopped working, rebuild it |
+
+### Things that got in your way
+
+| Version | Before | Now |
+|---|---|---|
+| 0.16.28 | measuring a long-context model **failed outright** | a conservative lower bound |
+| 0.16.21 | up to five minutes after sign-in before dead models were hidden | swept at sign-in |
+| 0.16.19 | `/sub2api models` reported estimates as measurements | labelled (measured / reference / setting / default) |
+
+### Things that stopped it installing
+
+| Version | Before | Now |
+|---|---|---|
+| 0.16.10 | refused on DSH 0.2.3 | `>=0.2.2-rc.1 <0.3.0` |
+| 0.16.14 | the code ran but a storefront said it could not (two version declarations disagreed) | one value, held by a test |
+| 0.16.11 / 0.16.12 | opening the panel from another machine gave `forbidden: loopback-only` / `415` | same-origin works |
+
+### If you use more than one profile
+
+| Version | Before | Now |
+|---|---|---|
+| 0.16.22 | profiles shared one credential file, so they **shared one account** and a sign-out hit both | scoped per profile |
+
 ## Before changing this plugin
 
 The host has a handful of hard constraints that fail loudly rather than degrade — the

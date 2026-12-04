@@ -1004,6 +1004,30 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BK] 面板请求不能无限等下去");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const client = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+
+  // The browser side had no deadline: a route that never answered left the button spinning
+  // until a page reload, and the 45-second poll could queue behind it.
+  assert.match(client, /const CALL_TIMEOUT_MS = \d+/, "要有一个默认时限");
+  assert.match(client, /new AbortController\(\)/, "要能取消");
+  assert.match(client, /clearTimeout\(timer\)/, "结束后要清掉计时器，否则会拖住进程");
+  assert.match(client, /等太久了/, "超时要有可读的一句话");
+
+  // Long operations must opt out of the short default, or they would be cancelled while
+  // the host is still legitimately working.
+  for (const endpoint of ["/auth", "/models/measure"]) {
+    const at = client.indexOf(`call("${endpoint}"`);
+    assert.ok(at > 0, `找不到 ${endpoint} 调用`);
+    const line = client.slice(at, client.indexOf(")", at) + 1);
+    assert.match(line, /timeoutMs: \d+/, `${endpoint} 需要自己的时限：${line.slice(0, 60)}`);
+  }
+
+  pass("面板超时", "默认 45 秒，耗时操作自行放宽");
+} catch (error) { fail("面板超时", error); }
+
 console.log("\n[BJ] 密钥引用名要按 profile 区分且合法");
 try {
   const { resolveConfig } = await import("../lib/config.js");

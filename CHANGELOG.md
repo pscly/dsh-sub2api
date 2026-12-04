@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.48
+
+- **A panel request can no longer wait forever.** Every host-side call had a deadline; the
+  browser had none, so a route that never answered left the button spinning until a page
+  reload and let the 45-second poll queue behind it. There is now a 45-second default with
+  a sentence that says what happened, and the four slow operations (`/auth`, refresh,
+  health, measure) set their own longer deadline so they are not cut off while the host is
+  legitimately still working.
+- Swept every outbound path first, which is how this one surfaced: `requestJson` (30s),
+  the health probe (15s), the measurement ladder (120s) and the pay centre (20s) all had
+  one already, and the browser was the only side that did not.
+
 ## 0.16.47
 
 - The credential reference is now derived in `resolveConfig` instead of in `index.js`, so

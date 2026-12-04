@@ -49,6 +49,9 @@ jobs:
 
       - name: Package contents
         run: |
-          npm pack --dry-run --ignore-scripts | tee /tmp/pack.txt
+          # npm writes the file listing to stderr, so a bare pipe captures only
+          # the tarball name and both greps fail on a package that is perfectly
+          # fine. Merging 2>&1 is the whole fix.
+          npm pack --dry-run --ignore-scripts 2>&1 | tee /tmp/pack.txt
           grep -q 'cordis.patch.yml' /tmp/pack.txt
           grep -q 'lib/index.js' /tmp/pack.txt

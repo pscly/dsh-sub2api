@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.9
+
+- The package-contents CI step had been failing for a reason unrelated to the
+  package: npm writes its file listing to **stderr**, so `npm pack --dry-run | tee`
+  captured only the tarball name and both greps failed. Redirecting `2>&1` is the
+  fix. Locally it passed because I had merged the streams by hand while debugging.
+
 ## 0.16.8
 
 - **`catalog.load()` was not safe to call twice, and every boot calls it twice.**

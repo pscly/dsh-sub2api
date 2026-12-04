@@ -997,6 +997,22 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AX] 同一模型不能被同时测量两遍");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const routes = await readFile(new URL("../lib/routes.js", import.meta.url), "utf8");
+
+  // Measuring spends the user's balance and the ladder runs for tens of seconds, so a
+  // second click lands while the first is still walking.
+  assert.match(routes, /const measuring = new Map\(\)/, "需要按模型记录进行中的测量");
+  assert.match(routes, /let running = measuring\.get\(id\)/, "先查有没有在跑的");
+  assert.match(routes, /measuring\.set\(id, running\)/, "没有才启动并登记");
+  // A rejected promise must not stay registered, or the model can never be measured again.
+  assert.match(routes, /running\.finally\(\(\) => measuring\.delete\(id\)\)/, "结束要清掉登记");
+
+  pass("测量去重", "并发请求共走一遍，失败后能重试");
+} catch (error) { fail("测量去重", error); }
+
 console.log("\n[AW] 并发登录不能各建一个密钥");
 try {
   const { readFile } = await import("node:fs/promises");

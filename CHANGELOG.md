@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.34
+
+- **Clicking measure twice no longer pays for the walk twice.** Measuring spends real
+  requests against the user's balance and the ladder takes tens of seconds, so a second
+  click lands while the first is still running. Concurrent requests for the same model now
+  share one walk; the entry is cleared when it settles, including on failure, so a model
+  is never pinned to a rejected promise. Verified live: two concurrent calls both returned
+  `786432, 7 probes`.
+- Also checked and left alone: the pay centre already deduplicates order creation. Three
+  concurrent `¥1` top-ups all received the same order number `PC202612042155512639`, so a
+  double click on 去充值 cannot produce two orders.
+
 ## 0.16.33
 
 - **Concurrent sign-ins no longer create one key each.** Sign-in and provisioning were not

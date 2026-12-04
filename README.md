@@ -407,11 +407,14 @@ dsh web --host <容器IP> --port 3080 --trusted-host <宿主地址:端口>
 | 网关原文 | 现在显示 | 你该做什么 |
 |---|---|---|
 | `API key is required in Authorization header` | **还没有登录 dsh-sub2api** | 去 设置 → dsh-sub2api 登录（请求根本不会发出） |
-| `INSUFFICIENT_BALANCE` | **账户余额不足，无法调用模型** | 面板里点「去充值」，到账自动恢复 |
+| `INSUFFICIENT_BALANCE`（余额为 0） | **账户余额不足，无法调用模型** | 面板里点「去充值」，到账自动恢复 |
+| `INSUFFICIENT_BALANCE`（还有余额） | **额度不够这次请求** | 网关为进行中的请求先预扣了一笔：等几十秒，或换单次消耗更低的模型 |
 | `GROUP_DELETED` / `分组已删除` | **密钥所属的分组已被站点删除** | 面板里点「重建」换新密钥 |
-| `The input is longer than the model's context length` | **这条会话已经超过模型的上下文长度** | 开新会话，或换上下文更大的模型 |
+| `The input is longer than the model's context length` | **这条会话已经超过模型能接受的上下文长度** | 开新会话，或换上下文更大的模型 |
 | `Model "x" is not available for this group` | **模型 x 当前分组已经不再提供** | 换模型，或点「刷新」重同步目录 |
-| `API_KEY_REQUIRED` / `Invalid API key` | 原样保留（密钥真的不对） | 到面板重新登录或重建密钥 |
+| `INVALID_API_KEY` / `Invalid API key` | **这个密钥在站点上已失效** | 面板里点「重建密钥」 |
+| `Invalid request: Key: 'RegisterRequest.Password'` | **密码不符合站点要求** | 换 6 位以上、且不与邮箱相同的密码 |
+| `Invalid request: Key: 'RegisterRequest.Email'` | **邮箱地址不符合站点要求** | 换一个常用邮箱 |
 | `Upstream service temporarily unavailable`（502） | **中转站的上游暂时不可用** | 等一会儿或换模型；重试变不出账号 |
 | `acp-proxy failure: connect-timeout`（502） | **上游代理连不上它的目标** | 内网/VPN 链路问题，不在插件侧 |
 | `<html>...502 Bad Gateway...openresty</html>` | **网关返回 502，后端当时不可用** | 看 `docker logs sub2api` |

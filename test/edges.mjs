@@ -997,6 +997,38 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AH] 文档里的报错对照表要覆盖代码实际翻译的每一条");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const { describeStreamFailure } = await import("../lib/adapter.js");
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+
+  // One probe per branch, paired with the phrase its own message uses. Adding a
+  // translation without a row here fails the suite, which is the only thing that
+  // kept the table honest before: it had drifted to claiming INVALID_API_KEY was
+  // passed through raw, long after it was translated.
+  const branches = [
+    ["还没登录", { code: "not_logged_in", message: "还没有登录 dsh-sub2api" }, {}, "还没有登录"],
+    ["余额为 0", { code: "QUOTA", status: 400, message: '{"code":"INSUFFICIENT_BALANCE"}' }, {}, "账户余额不足"],
+    ["额度不够本次", { code: "QUOTA", status: 400, message: '{"code":"INSUFFICIENT_BALANCE"}' }, { balance: 15 }, "额度不够这次请求"],
+    ["分组被删", { code: "X", status: 403, message: '{"code":"GROUP_DELETED"}' }, {}, "分组已被站点删除"],
+    ["上下文超限", { code: "X", status: 400, message: "The input is longer than the model's context length" }, {}, "超过模型能接受的上下文长度"],
+    ["模型消失", { code: "X", status: 400, message: '{"code":"model_not_found","message":"Model \"x\" is not available for this group"}' }, {}, "不再提供"],
+    ["密钥失效", { code: "X", status: 401, message: '{"code":"INVALID_API_KEY"}' }, {}, "密钥在站点上已失效"],
+    ["上游 502", { code: "SERVER", status: 502, message: "Upstream service temporarily unavailable" }, {}, "上游暂时不可用"],
+  ];
+  for (const [label, error, ctx, phrase] of branches) {
+    const message = String(describeStreamFailure(error, false, 0, ctx).message);
+    assert.ok(message.includes(phrase), `${label} 自己的文案变了：${message.slice(0, 40)}`);
+    assert.ok(
+      readme.includes(phrase),
+      `README 的报错表缺少「${label}」（应包含「${phrase}」）`,
+    );
+  }
+
+  pass("报错文档与实现一致", `${branches.length} 条都有对照`);
+} catch (error) { fail("报错文档一致性", error); }
+
 console.log("\n[AG] 密钥在站点侧失效要给下一步");
 try {
   const { describeStreamFailure } = await import("../lib/adapter.js");

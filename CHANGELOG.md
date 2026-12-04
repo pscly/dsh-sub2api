@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.17
+
+- **The error table in the README now has a test behind it.** Writing the check that
+  every translated branch appears there immediately found two drifts: `INVALID_API_KEY`
+  was still documented as "passed through raw" long after it was translated, and the
+  context-overflow row was missing 能接受的. Neither would ever have been noticed by
+  reading the page.
+- Added the missing row for the quota case that is *not* a zero balance: the gateway
+  reserves an estimate per request, so a funded account can still be refused.
+
 ## 0.16.16
 
 - **A key that stopped working on the gateway says so, in one sentence.** Deleted,

@@ -44,6 +44,11 @@ jobs:
       - name: Unused imports
         run: node scripts/check-unused.mjs
 
+      # The same fault on the other side: an export no one reads, left behind by a feature
+      # that stopped halfway. npm test runs it too.
+      - name: Dead exports
+        run: node scripts/check-dead-exports.mjs
+
       - name: Test
         run: npm test
 

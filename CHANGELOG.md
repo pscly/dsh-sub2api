@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.51
+
+- **A check for exports nothing reads, and the three it found.** The unused-import check
+  already catches "a feature was wired up and never called"; this catches the same fault
+  from the other side — a symbol exported for something that stopped halfway. It found
+  `PASSWORD_REF`, described as an optional saved account password that nothing could use
+  (and that we would not want: keeping a password is worse than keeping a token),
+  `safeUrl`, `localHostname` and a `hasCode` helper, all with zero readers. Removed, and the
+  check runs in `npm test` and in CI so the next one shows up immediately.
+
 ## 0.16.50
 
 - **The group choice is documented as protocol-led, not price-led, and a test holds it.**

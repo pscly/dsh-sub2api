@@ -35,6 +35,15 @@ node scripts/screenshots/capture.mjs
 把产物复制到 `assets/screenshots/`，`README.md`、`README.en.md` 和 `screenshots.json`
 都按文件名引用，不需要改文案。
 
+## 深色截图
+
+`panel-dark.png` 已删除：它是早期版本（诊断区还写着 v0.4.3）的截图，而当时的深色主题变量由宿主
+在运行时注入到容器元素上，无法从 `documentElement` 读到，重拍需要先摸清主题的挂载位置。与其发布一张
+写着旧版本号的图，不如不放——深色模式本身是工作的，只是这里没有图。
+
+要恢复它：在真实的 DSH 页面里切到深色后截图，或先确认主题变量挂在哪个元素上，再在
+`render.mjs` 里补一份深色变量表。
+
 ## 注意
 
 - 截图里的账号、余额、模型都是**构造的样例数据**，不是任何真实账号。

@@ -65,7 +65,20 @@ for (const url of urls) {
     skipped.push([url, "对本机出口有反爬挑战"]);
     continue;
   }
-  const status = await check(url);
+  // One failure is not a verdict: raw.githubusercontent answered 000 once and 200 twice in
+  // a row while I was checking. Retry before calling a link dead — the same lesson the
+  // availability sweep learned in 0.16.21.
+  let status = await check(url);
+  if (status < 200 || status >= 400) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const retry = await check(url);
+    if (retry >= 200 && retry < 400) {
+      console.log(`  重试后可达  ${url}`);
+      status = retry;
+    } else {
+      status = retry;
+    }
+  }
   if (status < 200 || status >= 400) dead.push([url, status]);
   console.log(`  ${String(status).padEnd(4)} ${url}`);
 }

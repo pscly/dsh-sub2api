@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.57
+
+- **The dark-mode screenshot is gone rather than stale.** `panel-dark.png` was captured when
+  the diagnostics row still said v0.4.3, and it sat in `screenshots.json` where a storefront
+  may show it. Its theme variables are injected by the host at runtime on a container rather
+  than on the document, so re-shooting it needs work I could not verify — and a screenshot
+  advertising version 0.4.3 is worse than no screenshot. Dark mode still works; it is simply
+  not pictured, and `scripts/screenshots/README.md` records what a re-shoot would need.
+- `check:links` retries once before calling a link dead. It flagged `badge.png` as unreachable
+  on a first attempt that then answered 200 twice in a row — the same one-sample mistake the
+  availability sweep was fixed for in 0.16.21.
+
 ## 0.16.56
 
 - **The screenshots in the README were from an older build and are regenerated.** They still

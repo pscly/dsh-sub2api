@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.16.56
+
+- **The screenshots in the README were from an older build and are regenerated.** They still
+  showed ¥20 preselected and the old 设置 label, and no billing rate — a reader comparing them
+  with the panel they open would find three differences. The images now come from rendering
+  the real components with a fixed sample state, so they show `计费 ×6.67`, 实测/参考, and the
+  ¥10 default.
+- `scripts/screenshots/` holds the pipeline and says why it works this way: the panel is a
+  client plugin that only appears inside the settings page, and DSH has no URL that opens that
+  page, so driving the UI was replaced by rendering the components through the same
+  `__ModuleLoader__` contract the host uses. Also records the two traps found on the way — the
+  page must be served over HTTP because the browser is not on this machine, and the capture
+  must be an element screenshot because a browser extension's floating button sits at the
+  right edge of the page.
+- `ModelsTab` is exported for that render, which also makes the tab reachable from a test.
+
 ## 0.16.55
 
 - **The recharge amount now starts at the pay centre's smallest preset instead of a hardcoded

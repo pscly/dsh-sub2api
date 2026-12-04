@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.14
+
+- **The two places that declare the supported DSH range disagreed.** `engines.dsh`
+  was widened to `<0.3.0` for 0.2.3; `dsh.compatibility.dsh` — the field storefronts
+  read — still said `<0.2.3`, so the plugin advertised itself as unable to run on the
+  version it had just been fixed for. They now agree, and a test asserts it, because
+  a drifted pair is exactly the kind of thing nobody notices until a user reports it.
+
 ## 0.16.13
 
 - Documents the supported range (`>=0.2.2-rc.1 <0.3.0`, alphas included) and adds a

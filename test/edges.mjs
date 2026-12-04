@@ -997,6 +997,27 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AE] 两处版本声明必须一致");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+
+  // The runtime decides compatibility from engines.dsh; storefronts read
+  // dsh.compatibility. They said different things, so the plugin advertised itself
+  // as unable to run on 0.2.3 while the code had already been widened for it.
+  assert.equal(
+    manifest.dsh?.compatibility?.dsh,
+    manifest.engines?.dsh,
+    "dsh.compatibility.dsh 要与 engines.dsh 相同",
+  );
+  assert.ok(
+    !/<\.?0\.2\.3/.test(String(manifest.engines?.dsh)),
+    `0.2.3 必须被接受，实际：${manifest.engines?.dsh}`,
+  );
+
+  pass("版本声明一致", String(manifest.engines.dsh));
+} catch (error) { fail("版本声明一致", error); }
+
 console.log("\n[AD] 远程同源可以访问，跨站不行");
 try {
   const { isSameOriginRequest } = await import("../lib/util.js");

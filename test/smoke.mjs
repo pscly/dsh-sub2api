@@ -104,7 +104,11 @@ try {
 
   const createdKey = sub2api.keys[0];
   assert.equal(createdKey.name, "dsh", "密钥名称必须是 dsh");
-  assert.ok(credentials._refs.get("SUB2API_API_KEY"), "凭据库应当存有密钥");
+  // The reference is scoped by profile now (0.16.22), so look it up by prefix rather than
+  // pinning the unscoped name.
+  const keyRef = [...credentials._refs.keys()].find((name) => name.startsWith("SUB2API_API_KEY"));
+  assert.ok(keyRef !== undefined, `凭据库应当存有密钥，实际有：${[...credentials._refs.keys()].join(",")}`);
+  assert.match(keyRef, /^SUB2API_API_KEY(_[A-Z0-9_]+)?$/, `引用名要合法：${keyRef}`);
   stateAfterAuth = data.state;
   pass("注册后自动建 dsh 密钥并写入凭据", `${sub2api.keys.length} 个密钥`);
   // A zero-balance account gets 403 from /v1/models; the built-in keeps the

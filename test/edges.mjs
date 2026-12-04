@@ -1004,6 +1004,27 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BJ] 密钥引用名要按 profile 区分且合法");
+try {
+  const { resolveConfig } = await import("../lib/config.js");
+  const REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+  // The credential store is one file per DSH_HOME; a fixed reference let one profile's key
+  // answer for another. Verified in a real profile: the file held SUB2API_API_KEY_VK2.
+  const one = resolveConfig({}, "vk2").apiKeyEnv;
+  const two = resolveConfig({}, "other").apiKeyEnv;
+  assert.notEqual(one, two, "不同 profile 要用不同引用");
+  assert.match(one, REF);
+  assert.match(two, REF);
+  assert.equal(one, "SUB2API_API_KEY_VK2");
+  // A name the user chose is theirs: scoping it would read as the key having vanished.
+  assert.equal(resolveConfig({ apiKeyEnv: "MY_OWN_REF" }, "vk2").apiKeyEnv, "MY_OWN_REF");
+  // An unusual profile name must still produce a legal reference.
+  assert.match(resolveConfig({}, "My Work").apiKeyEnv, REF);
+
+  pass("密钥引用名", "按 profile 区分、合法、不覆盖用户自选");
+} catch (error) { fail("密钥引用名", error); }
+
 console.log("\n[BI] 面板状态要按 profile 分开");
 try {
   const { readFile } = await import("node:fs/promises");

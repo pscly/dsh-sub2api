@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.47
+
+- The credential reference is now derived in `resolveConfig` instead of in `index.js`, so
+  the rule is testable and there is one copy of it. Verified end to end first: a real
+  profile's credential file holds `SUB2API_API_KEY_VK2`, next to the scoped record
+  `llm-sub2api-vk2/session`.
+- Swept every place the plugin reads or writes outside its profile, because the last two
+  rounds each fixed one and missed the next: the session record, the key reference, the
+  panel file and the selection file are all scoped; the model cache stays shared on purpose
+  — it records which gateway it came from and is ignored when that differs, so the worst
+  case is one refetch.
+
 ## 0.16.46
 
 - **The panel state is per profile now.** `sub2api-panel.json` lived at the root of

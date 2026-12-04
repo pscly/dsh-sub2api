@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.36
+
+- **A failure wrapped in HTTP 200 is explained now.** Plenty of gateways answer 200 with
+  an error envelope. `requestJson` already noticed the `code` field but re-threw
+  `body.message` unchanged, so a zero-balance account read `Insufficient balance` in
+  English inside a Chinese panel; an `{"error":{"message":"invalid api key"}}` envelope
+  was reported as "上游没有返回任何模型", which sends the reader to the wrong place.
+  Balance, dead key and a genuinely empty catalogue now each say what to do.
+
 ## 0.16.35
 
 - **A connection that stalls or dies mid-reply now says so in Chinese.** A local fake

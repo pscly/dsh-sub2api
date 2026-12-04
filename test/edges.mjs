@@ -997,6 +997,44 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AZ] HTTP 200 里包着的错误也要能读");
+try {
+  const { Sub2ApiApi } = await import("../lib/sub2api/api.js");
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+
+  const withBody = (body) => new Sub2ApiApi({
+    apiBase: () => "https://x", timeoutMs: () => 5000,
+    fetchImpl: async () => new Response(JSON.stringify(body), {
+      status: 200, headers: { "content-type": "application/json" },
+    }),
+  });
+  const catalogFor = (api) => new ModelCatalog({
+    api, cachePath: () => `/tmp/edge-ok200-${Math.random()}.json`,
+    visibleModels: () => [], selection: () => [], contextWindow: () => undefined,
+    defaultContextWindow: () => undefined, apiKey: async () => "k", apiBase: () => "https://x",
+    logger: { info() {}, warn() {} },
+  });
+
+  // Plenty of gateways wrap a failure in a 200. Passing body.message through showed
+  // "Insufficient balance" in English inside a Chinese panel.
+  const balance = await catalogFor(withBody({ code: "INSUFFICIENT_BALANCE", message: "Insufficient balance" }))
+    .refresh("k").then(() => "意外成功").catch((e) => e);
+  assert.match(String(balance.message), /余额不足/, String(balance.message));
+  assert.doesNotMatch(String(balance.message), /Insufficient balance/, "不能漏出英文原文");
+
+  // An auth envelope must not be reported as "the catalogue is empty".
+  const auth = await catalogFor(withBody({ error: { message: "invalid api key" } }))
+    .refresh("k").then(() => "意外成功").catch((e) => e);
+  assert.match(String(auth.message), /密钥/, String(auth.message));
+
+  // And a genuinely empty body still says something actionable.
+  const empty = await catalogFor(withBody({}))
+    .refresh("k").then(() => "意外成功").catch((e) => e);
+  assert.match(String(empty.message), /刷新|站点/, String(empty.message));
+
+  pass("200 里的错误", "余额/密钥/空目录各自说清");
+} catch (error) { fail("200 里的错误", error); }
+
 console.log("\n[AY] 慢与半死的连接要给下一步，不是英文原文");
 try {
   const { requestJson } = await import("../lib/util.js");

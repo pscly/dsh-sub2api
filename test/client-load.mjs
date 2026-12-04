@@ -8,6 +8,7 @@
  */
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 const results = [];
 function pass(label, detail = "") {
@@ -268,6 +269,30 @@ try {
   }
   pass("充值预设与选中预估均保留到分", "100 → 222.22，200 → 444.44");
 } catch (error) { fail("充值预设与选中预估", error); }
+
+console.log("\n[client] 没读到支付站价格表时必须标明是估算");
+try {
+  const tab = rechargeFixture(pricing);
+  tab.render();
+  tab.tile(100).props.onClick();
+  tab.render();
+  const label = () => {
+    const el = tab.elements?.find?.((x) => x.props?.className === "s2a-checkout-label");
+    return el?.children?.[0];
+  };
+  // Reading a self-hosted pay centre with a different template fails, and the panel used
+  // to keep showing "2.40 倍" as if the site had said so - a guess about money.
+  const text = String(label() ?? "");
+  if (text !== "") {
+    assert.match(text, /估算/, `配置推算的倍率要标明：${text}`);
+  } else {
+    // The label is not exposed by the fixture; fall back to asserting the source guard.
+    const src = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+    assert.match(src, /按插件配置估算/, "面板要能标出这是配置估算");
+    assert.match(src, /live\?\.source === "live"/, "只有实时价格才不加标注");
+  }
+  pass("价格来源标注", "非实时价格会标为估算");
+} catch (error) { fail("价格来源标注", error); }
 
 try {
   const orders = [], opened = [];

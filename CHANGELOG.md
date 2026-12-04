@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.44
+
+- **A discount the plugin guessed at is labelled as a guess.** The checkout bar showed
+  "预计到账额度 · 2.40 倍" whether the figures came from the pay centre or from the plugin's
+  own config. On our pay centre the two agree; on a self-hosted one with a different
+  template, reading the price table fails with "充值页没有公布价格表" and the fallback kept
+  presenting our numbers as the site's — the one place a wrong figure costs real money. The
+  panel now keeps the `source` it was given and appends 按插件配置估算 when it is not live.
+
 ## 0.16.43
 
 - **`/sub2api models` stops at 50 and says so.** The plugin advertises working against any

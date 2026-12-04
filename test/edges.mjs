@@ -997,6 +997,38 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[AI] 命令行列模型要说明容量是从哪来的");
+try {
+  const { commandDefinition } = await import("../lib/commands.js");
+
+  // The gateway reports no context_length at all, so every window in this list is
+  // either measured, an open-registry estimate, a setting or the default. Printing
+  // them identically hands the agent an estimate dressed as a fact, and over-claiming
+  // is the direction that breaks a long session.
+  const models = [
+    { id: "measured-model", contextWindow: 950272, contextSource: "known" },
+    { id: "estimate-model", contextWindow: 1000000, contextSource: "registry" },
+    { id: "configured-model", contextWindow: 64000, contextSource: "panel" },
+    { id: "unknown-model", contextWindow: 128000, contextSource: "default" },
+  ];
+  const catalog = {
+    load: async () => {}, visible: () => models, models, lastError: undefined,
+  };
+  const cmd = commandDefinition({
+    api: {}, session: { read: async () => undefined, apiKey: async () => undefined, accessToken: async () => undefined },
+    catalog, cfg: () => ({ apiBase: "https://x", payBase: "" }),
+    logger: { info() {}, warn() {} },
+  });
+  const out = await cmd.handler({ rawInput: "models" });
+  const text = String(out.text);
+  assert.match(text, /measured-model.*（实测）/, text);
+  assert.match(text, /estimate-model.*（参考）/, text);
+  assert.match(text, /configured-model.*（设置）/, text);
+  assert.match(text, /unknown-model.*（默认）/, text);
+
+  pass("容量来源可辨", "实测/参考/设置/默认 四种都标出来");
+} catch (error) { fail("容量来源", error); }
+
 console.log("\n[AH] 文档里的报错对照表要覆盖代码实际翻译的每一条");
 try {
   const { readFile } = await import("node:fs/promises");

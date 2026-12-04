@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.19
+
+- **`/sub2api models` says where each capacity figure came from.** The gateway reports
+  no `context_length` at all — verified: all 36 models come back without one — so every
+  window in that list is measured, an open-registry estimate, a setting, or the
+  default. It printed all four as a bare `1000k`, which hands an agent an estimate
+  dressed as a fact; over-claiming is the direction that breaks a long session. The
+  panel already drew this distinction, the command did not.
+
 ## 0.16.18
 
 - The English error table was three classes behind the code: a dead key, the two

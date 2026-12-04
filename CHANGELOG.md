@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.46
+
+- **The panel state is per profile now.** `sub2api-panel.json` lived at the root of
+  `DSH_HOME`, which every profile shares, so `defaultModelApplied` decided for all of them:
+  measured with two profiles, the first one wrote `true` and the second never pointed DSH's
+  default model at this plugin at all. The allowlist and the per-model overrides leaked the
+  same way. Both state files are scoped by profile and an existing shared file is read once
+  and copied forward, so upgrading does not reset anything.
+- The scope comes from the host's `profileContext.name` first, with `DSH_PROFILE` only as a
+  fallback — my first attempt trusted the environment variable, and a launcher that exported
+  it made both profiles write `sub2api-panel-web.json`, reproducing the bug it was meant to
+  fix.
+
 ## 0.16.45
 
 - **A measured window is now marked as measured only on the gateway it was measured on.**

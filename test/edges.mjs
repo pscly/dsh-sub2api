@@ -1004,6 +1004,28 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BI] 面板状态要按 profile 分开");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const config = await readFile(new URL("../lib/config.js", import.meta.url), "utf8");
+  const index = await readFile(new URL("../lib/index.js", import.meta.url), "utf8");
+
+  // Measured with two profiles on one DSH_HOME: the first wrote defaultModelApplied: true
+  // and the second never pointed DSH's default model at this plugin at all, because the
+  // flag lived in one shared file.
+  assert.match(config, /function statePath\(home, file, profile\)/, "状态文件要能按 profile 区分");
+  assert.match(config, /profileScope\(profile\)/, "作用域要接受显式 profile");
+  // The env var alone is not enough: a launcher can export DSH_PROFILE from a parent
+  // shell, and my first version did exactly that — both profiles wrote `-web.json`.
+  assert.match(config, /profile \?\? process\.env\.DSH_PROFILE/, "显式值要优先于环境变量");
+  assert.match(index, /resolveConfig\(rawConfig, profileName\(\)\)/, "index 要传入宿主给的 profile 名");
+  // And an upgrade must not lose the existing state.
+  assert.match(config, /sharedPanelPath/, "要记录旧位置");
+  assert.match(index, /sharedPath:/, "要把旧位置传给面板存储");
+
+  pass("状态按 profile 分开", "显式优先、旧文件可迁移");
+} catch (error) { fail("状态按 profile 分开", error); }
+
 console.log("\n[BH] 实测容量只对测它的那个网关成立");
 try {
   const { ModelCatalog } = await import("../lib/sub2api/catalog.js");

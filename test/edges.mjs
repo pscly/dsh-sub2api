@@ -1004,6 +1004,116 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BP] 缺键和未登录必须分开报");
+try {
+  const { SessionStore } = await import("../lib/sub2api/session.js");
+
+  const make = (session, keys = []) => {
+    const records = new Map(session === undefined ? [] : [
+      ["llm-sub2api-web/session", { kind: "grant", payload: session }],
+    ]);
+    const provider = {
+      readRecord: async (key) => records.get(key),
+      modifyRecord: async (key, update) => { records.set(key, await update(records.get(key))); return records.get(key); },
+      deleteRecord: async (key) => { records.delete(key); },
+      resolve: async () => undefined, set: async () => {}, unset: async () => {},
+    };
+    return new SessionStore({
+      credentials: () => provider, api: {},
+      apiKeyEnv: () => "SUB2API_API_KEY_WEB", legacyKeyEnv: () => "SUB2API_API_KEY",
+      keyName: () => "dsh", listKeys: async () => keys, profile: () => "web",
+    });
+  };
+
+  // Signed in, but the account has no usable key and nothing is stored: the fix is 创建.
+  const keyless = await make({ accessToken: "t", expiresAt: Date.now() + 3600_000, email: "a@b.c" }, [])
+    .requireApiKey().then(() => "意外成功").catch((error) => error);
+  assert.equal(keyless.code, "no_api_key", `code=${keyless.code}`);
+  assert.match(String(keyless.message), /已登录，当前配置缺少 API 密钥/, String(keyless.message));
+  assert.match(String(keyless.message), /「创建」/, "要指向创建这个动作");
+
+  // Not signed in at all: the fix is logging in.
+  const anonymous = await make(undefined)
+    .requireApiKey().then(() => "意外成功").catch((error) => error);
+  assert.equal(anonymous.code, "not_logged_in", `code=${anonymous.code}`);
+  assert.match(String(anonymous.message), /还没有登录/, String(anonymous.message));
+
+  // The chat path must use the split too, not its own copy of the old sentence.
+  const { readFile } = await import("node:fs/promises");
+  const adapter = await readFile(new URL("../lib/adapter.js", import.meta.url), "utf8");
+  assert.match(adapter, /requireApiKey/, "adapter 要走同一套判断");
+
+  pass("缺键与未登录", "no_api_key 指向创建，not_logged_in 指向登录");
+} catch (error) { fail("缺键与未登录", error); }
+
+console.log("\n[BO] 升级后旧登录和旧 Key 都在，但 profile 还没有自己的 Key");
+try {
+  const { SessionStore } = await import("../lib/sub2api/session.js");
+
+  // Exactly the upgrade input: a pre-0.16.22 install wrote the session record and the key
+  // under the shared names. This profile has neither of the scoped ones yet.
+  const records = new Map([
+    ["llm-sub2api/session", { kind: "grant", payload: {
+      accessToken: "old-token", expiresAt: Date.now() + 3600_000, email: "me@example.com", user: { id: 90 },
+    } }],
+  ]);
+  const refs = new Map([["SUB2API_API_KEY", "sk-legacy-key"]]);
+  const accountKeys = [
+    { id: 1, name: "dsh", key: "sk-legacy-key", group_id: 21, status: "active" },
+    { id: 2, name: "other", key: "sk-some-other", group_id: 21, status: "active" },
+  ];
+  const provider = {
+    readRecord: async (key) => records.get(key),
+    modifyRecord: async (key, update) => { records.set(key, await update(records.get(key))); return records.get(key); },
+    deleteRecord: async (key) => { records.delete(key); },
+    resolve: async (ref) => (refs.has(ref) ? { value: refs.get(ref) } : undefined),
+    set: async (ref, value) => { refs.set(ref, value); },
+    unset: async (ref) => { refs.delete(ref); },
+  };
+  let listed = 0;
+  const store = new SessionStore({
+    credentials: () => provider,
+    api: {},
+    apiKeyEnv: () => "SUB2API_API_KEY_WEB",
+    legacyKeyEnv: () => "SUB2API_API_KEY",
+    keyName: () => "dsh",
+    listKeys: async () => { listed += 1; return accountKeys; },
+    profile: () => "web",
+  });
+
+  assert.equal((await store.read())?.email, "me@example.com", "旧会话要能被读出来");
+  const adopted = await store.apiKey();
+  assert.equal(adopted, "sk-legacy-key", "应当采用旧引用里那把、且经网关确认属于本账号的密钥");
+  assert.equal(refs.get("SUB2API_API_KEY_WEB"), "sk-legacy-key", "要写进当前 profile 的引用");
+  assert.equal(refs.get("SUB2API_API_KEY"), "sk-legacy-key", "旧引用必须保留");
+  assert.ok(records.has("llm-sub2api/session"), "旧会话记录必须保留");
+  assert.ok(listed > 0, "应当通过当前会话去网关核对");
+
+  // An existing profile key is never replaced.
+  refs.set("SUB2API_API_KEY_WEB", "sk-mine");
+  const store2 = new SessionStore({
+    credentials: () => provider, api: {},
+    apiKeyEnv: () => "SUB2API_API_KEY_WEB", legacyKeyEnv: () => "SUB2API_API_KEY",
+    keyName: () => "dsh", listKeys: async () => accountKeys, profile: () => "web",
+  });
+  assert.equal(await store2.apiKey(), "sk-mine", "已有的 profile Key 不能被覆盖");
+
+  // A legacy value the gateway does not recognise belongs to somebody else: do not adopt it,
+  // and fall back to one of this account's own keys instead.
+  refs.set("SUB2API_API_KEY", "sk-someone-elses");
+  refs.delete("SUB2API_API_KEY_WEB");
+  const store3 = new SessionStore({
+    credentials: () => provider, api: {},
+    apiKeyEnv: () => "SUB2API_API_KEY_WEB", legacyKeyEnv: () => "SUB2API_API_KEY",
+    keyName: () => "dsh", listKeys: async () => accountKeys, profile: () => "web",
+  });
+  const picked = await store3.apiKey();
+  assert.notEqual(picked, "sk-someone-elses", "不能采用不属于本账号的密钥");
+  assert.ok(accountKeys.some((entry) => entry.key === picked), "应当采用本账号自己的密钥");
+
+  pass("升级迁移", "旧 Key 经核对后采用，旧记录保留，profile Key 不被覆盖");
+} catch (error) { fail("升级迁移", error); }
+
 console.log("\n[BN] 用到的样式类必须有定义");
 try {
   const { readFile } = await import("node:fs/promises");

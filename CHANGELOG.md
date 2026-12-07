@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.16.59
+
+- **Upgrading no longer leaves a signed-in profile without a key.** 0.16.22 moved the session
+  record to a per-profile name and migrated it, but the API key reference was not migrated:
+  an upgraded install came up logged in, with the key still sitting under the old shared
+  reference and nothing reading it. `SessionStore.apiKey()` now adopts one, in this order —
+  the profile's own reference; the pre-0.16.22 reference **only if the gateway confirms the
+  key belongs to this session's account**; otherwise one of the account's own usable keys,
+  fetched with the session. It is written into the profile's reference, the old reference and
+  the old record are left untouched, and an existing profile key is never replaced. Verified
+  against a real install reshaped into the pre-upgrade state: the profile healed on the first
+  status call, with both the old record and the old key still in the file.
+- **"Signed in with no key" and "not signed in" no longer share a sentence.** Chat told a
+  signed-in user to log in, which sent them looking for a broken login. `requireApiKey()`
+  now answers `no_api_key` with 已登录，当前配置缺少 API 密钥 … 点「创建」，and only a real
+  absence of a session answers `not_logged_in`. The composer nudge gained the same branch,
+  opening 密钥与账户 directly so 创建 is one click away.
+- Regression tests: [BO] covers the upgrade input (old session record **and** old key present,
+  no `_WEB` key), including the rule that a key the gateway does not recognise is not adopted;
+  [BP] covers the two messages. Disabling the adoption makes [BO] fail.
+
 ## 0.16.58
 
 - `npm run check:all` runs the four release checks in one command — unused imports, exports

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.16.61
+
+- **`keyGroup: "-用户-"` is now the shipped default for this gateway**, so an upgraded install
+  puts the user's key in the aggregate group without them doing anything: login reports
+  `复用已有密钥 dsh` and then `已切换（分组：-用户-），旧密钥保留`. Verified on a fresh
+  profile — status showed 31 models at 6.67×.
+- On the gateway, `-用户-` was cleaned up: its `model_allowlist` had `enabled: false`, so the
+  list was ignored and the group advertised 134 models it could not serve. The four families
+  the operator asked to unbind (qwen, hy, muse, omen — 10 entries) were removed, the list was
+  enabled, and the group now advertises **31 models, 20 of which answered 200** on a full
+  probe.
+- Six of those 31 still fail, and they are configuration rather than capacity:
+  `gpt-5.6-luna` and `gpt-6-luna` answer 400 *mapped on multiple provider platforms in this
+  group; configure an explicit composite route*; `kimi-k2.7-code` is 400 *not included in
+  OpenCode Go*; `longcat-2.0` is 410 *deprecated, use longcat-2.5*; `deepseek-v4-pro` is 503
+  *no available accounts*. The five `gpt-image-*` entries are image models and do not answer
+  Chat Completions by design. `claude-aups-4-7` answered 400 on one probe and 200 on the next,
+  so one sample is not a verdict.
+
 ## 0.16.60
 
 - **`keyGroup` puts every user's key into a chosen group, invisibly.** Written as a group name

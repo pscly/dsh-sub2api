@@ -14,3 +14,6 @@
         apiBase: "https://sub.svpai.net"
         payBase: "https://pay.svpai.net"
         apiKeyEnv: SUB2API_API_KEY
+        # 本站对外的聚合分组。插件会给每个用户在这个分组里建密钥；分组名不存在时
+        # 自动回落到按平台挑组，所以自建网关装了也不会被这条挡住。
+        keyGroup: "-用户-"

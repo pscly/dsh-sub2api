@@ -204,6 +204,24 @@ Agent 工具（只读）：`sub2api_status`、`sub2api_models`。模型可以回
 
 ---
 
+## 把用户的密钥放进指定分组
+
+如果站点有一个聚合分组（比如 `-用户-`），可以在配置里写：
+
+```yaml
+keyGroup: "-用户-"     # 或填数字 id
+```
+
+之后每个用户登录时，插件会检查自己的密钥是否在该分组；不在就**新建一把、切过去、立刻生效**，用户不需要做任何事，旧密钥也不会被删除。
+
+用名字还是 id 都行——站点上看到的是名字，API 要的是 id，让运营自己换算只会多一个出错机会。
+
+> **上线前请先测这个分组**：`/v1/models` 会列出分组声称支持的模型，但能不能真正调用是另一回事。
+> 2026-12-07 实测本站 `-用户-`：列了 134 个模型，逐个探测 **0 个可用**
+> （Claude 系 503 `No available accounts`，qwen/hy 系 400 `not supported by composite groups`），
+> 同一时刻分组 `用户` 的 claude-opus-5 / glm-5.3 / deepseek-flash / gpt-6.2-sol 全部 200。
+> 所以这个开关默认留空；分组修好后改一行即可，不需要升级插件。
+
 ## 配置
 
 插件行写在 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`：
@@ -223,7 +241,8 @@ Agent 工具（只读）：`sub2api_status`、`sub2api_models`。模型可以回
 | `payBase` | `https://pay.svpai.net` | 充值中转站地址 |
 | `apiKeyEnv` | `SUB2API_API_KEY` | 存 API Key 的凭据引用名 |
 | `keyName` | `dsh` | 自动创建/复用的密钥名 |
-| `groupId` | 自动选择 | 强制指定密钥所属分组 |
+| `groupId` | 自动选择 | 强制指定密钥所属分组（数字 id） |
+| `keyGroup` | 留空（不切换） | 把密钥放进这个分组，可填**分组名**或 id；配置后若当前密钥不在该分组，会**新建一把并自动切过去**，旧密钥保留 |
 | `requestTimeoutMs` | 300000 | 普通请求超时 |
 | `streamIdleTimeoutMs` | 300000 | 流式请求空闲超时 |
 | `modelsCachePath` | `$DSH_HOME/sub2api-models.json` | 模型目录缓存 |

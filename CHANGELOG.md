@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.16.60
+
+- **`keyGroup` puts every user's key into a chosen group, invisibly.** Written as a group name
+  (`-用户-`) or an id, it makes provisioning check whether the key already sits there; if not,
+  it creates a new key in that group, adopts it immediately, and leaves the old key untouched.
+  Verified end to end against the live gateway: login reported `复用已有密钥 dsh` then
+  `已切换（分组：-用户-），旧密钥保留`, and the stored credential pointed at a group-33 key.
+  Off by default — an empty value changes nothing.
+- **Not enabled on this site, because the group is not ready.** Measured on 2026-12-07:
+  `-用户-` advertises **134 models and serves none** — Claude models answer 503
+  `No available accounts`, qwen/hy/muse models answer 400
+  `Model is not supported by composite groups` — while group `用户` answered 200 for
+  claude-opus-5, glm-5.3, deepseek-flash and gpt-6.2-sol at the same moment. An earlier
+  reading 20 minutes before that saw 20 models with 4 working, so the group is also being
+  changed live; a snapshot is not a verdict.
+- README documents the switch and this caveat, so turning it on later is one config line, not
+  an upgrade.
+
 ## 0.16.59
 
 - **Upgrading no longer leaves a signed-in profile without a key.** 0.16.22 moved the session

@@ -1004,6 +1004,65 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BQ] 指定分组后自动换键，旧密钥保留");
+try {
+  const { provisionAccount, chooseGroup } = await import("../lib/sub2api/provision.js");
+
+  const groups = [
+    { id: 21, name: "用户", platform: "openai", status: "active" },
+    { id: 33, name: "-用户-", platform: "composite", status: "active" },
+  ];
+  // A name on the site is what an operator writes; the API takes an id.
+  assert.equal(chooseGroup({ groups, preferred: "-用户-" }), 33);
+  assert.equal(chooseGroup({ groups, preferred: 33 }), 33);
+  assert.equal(chooseGroup({ groups, preferred: "不存在的分组" }), 21, "名字不存在要回落，不能编一个");
+  assert.equal(chooseGroup({ groups }), 21, "未配置时行为不变");
+
+  const run = async (keyGroup, existingGroup) => {
+    const created = [];
+    const deleted = [];
+    const api = {
+      groups: async () => groups,
+      profile: async () => ({ allowed_groups: null, balance: 5 }),
+      listKeys: async () => ({ items: [{ id: 7, name: "dsh", key: "sk-old", group_id: existingGroup, status: "active" }] }),
+      createKey: async (_t, body) => { created.push(body); return { id: 99, key: "sk-new", group_id: body.groupId }; },
+      deleteKey: async (_t, id) => { deleted.push(id); },
+    };
+    const saved = [];
+    const result = await provisionAccount({
+      api, accessToken: "t", keyName: "dsh", keyGroup,
+      saveApiKey: async (key) => { saved.push(key); }, refreshCatalog: async () => 0,
+      managedKeyId: () => 7, recordManagedKey: async () => {},
+      logger: { info() {}, warn() {} },
+    });
+    return { created, deleted, saved, result };
+  };
+
+  // The existing key lives in group 21 and the operator asked for -用户-: a new key is
+  // created there and adopted, and the old one is not touched.
+  const moved = await run("-用户-", 21);
+  assert.equal(moved.created.length, 1, "应当新建一把密钥");
+  assert.equal(moved.created[0].groupId, 33, "新密钥要落在目标分组");
+  assert.deepEqual(moved.saved, ["sk-new"], "要采用新密钥");
+  assert.deepEqual(moved.deleted, [], "旧密钥必须保留");
+  // Two key steps are produced on purpose: the reuse and the move. The move is the last.
+  const keySteps = moved.result.steps.filter((entry) => entry.id === "key");
+  assert.equal(keySteps.length, 2, "复用与切换各记一步");
+  assert.match(String(keySteps.at(-1).detail), /已切换（分组：-用户-）/, String(keySteps.at(-1).detail));
+
+  // Already in the right group: nothing to do.
+  const same = await run("-用户-", 33);
+  assert.equal(same.created.length, 0, "已经在目标分组时不该再建");
+  assert.deepEqual(same.saved, ["sk-old"]);
+
+  // Not configured: the old behaviour, which must not create anything either.
+  const off = await run(undefined, 21);
+  assert.equal(off.created.length, 0);
+  assert.deepEqual(off.saved, ["sk-old"]);
+
+  pass("指定分组换键", "按名称选中、换键保留旧密钥、已就位不动");
+} catch (error) { fail("指定分组换键", error); }
+
 console.log("\n[BP] 缺键和未登录必须分开报");
 try {
   const { SessionStore } = await import("../lib/sub2api/session.js");

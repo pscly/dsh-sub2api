@@ -202,6 +202,23 @@ you would notice, and every row came from reproducing the problem first.
 |---|---|---|
 | 0.16.22 | profiles shared one credential file, so they **shared one account** and a sign-out hit both | scoped per profile |
 
+## Security and privacy
+
+The plugin handles an email and password, so the boundaries are written down:
+**[docs/security.md](docs/security.md)** (Chinese).
+
+The short version: the password is never stored — it is used for the single sign-in request
+and dropped. The API key lives in DSH's own credential store (`$DSH_HOME/.credentials.yaml`,
+mode `0600`), scoped per profile, and disappears with the plugin. Nothing is logged or shown
+unmasked. A password is never sent over plain HTTP: a non-local `http://` base is refused
+outright. The default gateway is the author's public one, `https://sub.svpai.net` — point the
+setting at your own sub2api and nothing else changes. There is no telemetry; data goes only to
+the gateway you configure and, if you use it, the pay centre.
+
+The panel's `/api/sub2api/*` routes accept loopback or same-origin requests only and require
+JSON for writes, but they carry **no DSH permission check** (the host does not offer one), so
+do not expose the DSH port directly to the internet.
+
 ## Before changing this plugin
 
 The host has a handful of hard constraints that fail loudly rather than degrade — the

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.16.62
+
+- **A security and privacy page, written because a directory reviewer asked for one.**
+  `docs/security.md` states where credentials live (DSH's own store, `0600`, per-profile
+  references), that the password is never persisted, what is transmitted and over which
+  protocol, what is logged and what is masked, what the default public gateway means, and
+  what the panel's routes do and do not protect. Both READMEs link it.
+- **Passwords are never sent over plain HTTP.** `login`/`register` now refuse an `http://`
+  base unless it is loopback, with `insecure_transport`; a token over plain http only logs one
+  warning, so a self-hosted LAN gateway keeps working. The auth methods became `async` so a
+  refused transport rejects like every other failure instead of throwing synchronously past a
+  caller's `.catch()` — which is how the new test first failed.
+- Claims in the page were checked against the code rather than remembered: the model cache is
+  shared across profiles (it records its source gateway and is ignored when that differs), and
+  `maskSecret` keeps the first six characters and the last four, hiding anything up to twelve.
+
 ## 0.16.61
 
 - **`keyGroup: "-用户-"` is now the shipped default for this gateway**, so an upgraded install

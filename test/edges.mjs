@@ -1004,6 +1004,45 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BR] 密码不能走明文 HTTP");
+try {
+  const { Sub2ApiApi } = await import("../lib/sub2api/api.js");
+  const warns = [];
+  const make = (base) => new Sub2ApiApi({
+    apiBase: () => base, timeoutMs: () => 3000,
+    logger: { warn: (m) => warns.push(m), info() {} },
+  });
+
+  // Public http: refuse before the request leaves the machine.
+  for (const method of ["login", "register"]) {
+    const api = make("http://gateway.example.com");
+    const call = method === "login"
+      ? () => api.login("a@b.c", "pw-123456")
+      : () => api.register({ email: "a@b.c", password: "pw-123456" });
+    const error = await call().then(() => "意外成功").catch((e) => e);
+    assert.equal(error.code, "insecure_transport", `${method}: code=${error.code}`);
+    assert.match(String(error.message), /HTTPS/, String(error.message));
+  }
+
+  // Loopback http is allowed — there is no network path — and fails at the transport, not the guard.
+  const loop = await make("http://127.0.0.1:9").login("a@b.c", "pw-123456").then(() => "意外成功").catch((e) => e);
+  assert.notEqual(loop.code, "insecure_transport", "本机 http 不该被挡");
+
+  // https is untouched.
+  const secure = await make("https://gateway.example.com").login("a@b.c", "pw-123456").then(() => "意外成功").catch((e) => e);
+  assert.notEqual(secure.code, "insecure_transport");
+
+  // A token over plain http only warns, and only once per instance.
+  warns.length = 0;
+  const plain = make("http://gateway.example.com");
+  await plain.profile("tok").catch(() => undefined);
+  await plain.profile("tok").catch(() => undefined);
+  assert.equal(warns.length, 1, `应当只告警一次，实际 ${warns.length} 次`);
+  assert.match(String(warns[0]), /不是 HTTPS/);
+
+  pass("明文传输", "密码拒绝、本机放行、https 不受影响");
+} catch (error) { fail("明文传输", error); }
+
 console.log("\n[BQ] 指定分组后自动换键，旧密钥保留");
 try {
   const { provisionAccount, chooseGroup } = await import("../lib/sub2api/provision.js");

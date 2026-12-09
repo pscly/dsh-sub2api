@@ -1004,6 +1004,28 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BS] 流式结果要能被事后查清");
+try {
+  const { recentStreams } = await import("../lib/adapter.js");
+  const { Sub2ApiError } = await import("../lib/util.js");
+
+  // The end-to-end assertion lives in the smoke suite, where a request actually streams.
+  // Here the invariant only: whatever the ring holds must be plain facts and a known outcome.
+  assert.ok(Array.isArray(recentStreams()), "recentStreams 要返回数组");
+  assert.ok(recentStreams().length <= 8, `环形缓冲要有上限，实际 ${recentStreams().length}`);
+
+  // Whatever earlier tests ran, the ring is bounded and only keeps plain facts.
+  for (const entry of recentStreams()) {
+    assert.equal(typeof entry.at, "number");
+    assert.equal(typeof entry.model, "string");
+    assert.ok(["ok", "interrupted", "failed", "aborted", "retried"].includes(String(entry.outcome)),
+      `outcome 只能是已知取值：${entry.outcome}`);
+    assert.ok(!("text" in entry) && !("content" in entry), "不能把对话内容记进去");
+  }
+
+  pass("流式记录", `环形缓冲 ${recentStreams().length} 条，只记结果不记内容`);
+} catch (error) { fail("流式记录", error); }
+
 console.log("\n[BR] 密码不能走明文 HTTP");
 try {
   const { Sub2ApiApi } = await import("../lib/sub2api/api.js");

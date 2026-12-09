@@ -362,7 +362,17 @@ try {
     .join("");
   assert.equal(text, "你好，世界", `流式文本："${text}"`);
   assert.ok(chunks.some((chunk) => chunk.type === "finish"), "缺少 finish 分片");
-  pass("流式对话通过", `${chunks.length} 个分片`);
+
+  // The same request must leave a trace in the diagnostic ring: that record is what turns
+  // "the reply just stopped" into a lookup instead of a guess.
+  const { recentStreams } = await import("../lib/adapter.js");
+  const last = recentStreams().at(-1);
+  assert.equal(last?.outcome, "ok", `最近一次流应当是正常结束，实际 ${last?.outcome}`);
+  assert.equal(last?.model, "glm-5.2");
+  assert.ok(Number(last?.chunks) >= chunks.length - 1, `分片数应当被记下：${last?.chunks}`);
+  assert.ok(Number(last?.ms) >= 0, "耗时要被记下");
+
+  pass("流式对话通过", `${chunks.length} 个分片，并已记入诊断`);
 } catch (error) {
   fail("适配器", error);
 }

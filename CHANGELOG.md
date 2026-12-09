@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.63
+
+- **The diagnostics page records how the last few streams actually ended.** "The reply just
+  stops" is indistinguishable from outside between four very different things — the model
+  finished, the upstream returned a 5xx mid-stream, the idle timer fired, the client went away
+  — so each stream now leaves one line: time, model, duration, chunk count, outcome
+  (`ok` / `interrupted` / `failed` / `aborted` / `retried`), HTTP status and error code. Kept
+  in memory only, eight entries, never the prompt or the completion text.
+- Measured before writing anything: across seven days the gateway logged about 9,000 streams
+  for plugin keys with ~122 errors (≈1.3%, mostly upstream 503), and the two accounts with
+  visible zero-output rates were almost entirely `muse-image` — an image model driven through
+  the chat endpoint, failing in half a second. That is a different problem from a long answer
+  being cut off, and the new row is what will tell them apart next time.
+
 ## 0.16.62
 
 - **A security and privacy page, written because a directory reviewer asked for one.**

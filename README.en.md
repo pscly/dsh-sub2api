@@ -227,6 +227,30 @@ compatibility being decided by `engines.dsh` alone, binding a concrete address i
 Docker. Each one was learned by hitting it, and both the rule and the error it produced
 are recorded in [docs/host-constraints.md](docs/host-constraints.md) (Chinese).
 
+## A reply that stops halfway
+
+Four different things look identical from outside: the model decided it was done, the upstream
+returned a 5xx mid-stream, the plugin's idle timer fired, or the client dropped the connection.
+
+The plugin keeps the **last eight stream outcomes** in memory (设置 → dsh-sub2api → 诊断 →
+最近流式请求):
+
+```
+14:22:31 glm-5.3 · 12.3s · 42 chunks · ok
+14:23:02 gpt-6.2-sol · 30.1s · 118 chunks · interrupted · HTTP 503 · SERVER
+```
+
+- **ok** — the model finished on its own; not a fault. Ask more explicitly, or switch models.
+- **interrupted** — the upstream broke off; the status and code are on that line.
+- **aborted** — your side dropped the connection (proxy/network), or you stopped it.
+- **failed** — nothing was shown at all; usually a key or quota problem.
+
+The ring is in memory only, cleared on restart, and holds no prompt or reply text.
+
+> Image models such as `gpt-image-*` and `muse-image` fail immediately when driven through the
+> chat endpoint — which also looks like "it stopped after one line". They do not belong in the
+> chat model picker.
+
 ## Errors you may see
 
 ### `还没有登录 dsh-sub2api`

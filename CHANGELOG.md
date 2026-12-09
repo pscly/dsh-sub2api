@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.64
+
+- Both READMEs explain how to read the new diagnostics row when a reply stops halfway, with a
+  sample line and what each outcome means. It also names the trap found while measuring:
+  `gpt-image-*` and `muse-image` fail instantly through the chat endpoint, which looks the same
+  as a truncated answer.
+
 ## 0.16.63
 
 - **The diagnostics page records how the last few streams actually ended.** "The reply just

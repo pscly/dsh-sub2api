@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.65
+## 0.16.66
 
 - **There is a 反馈 tab now, and it says what a report is worth.** Until today a user could pay,
   hit a problem and have no way to reach anyone — no support entry at all. The tab opens with

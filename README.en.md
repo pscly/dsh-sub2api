@@ -227,6 +227,20 @@ compatibility being decided by `engines.dsh` alone, binding a concrete address i
 Docker. Each one was learned by hitting it, and both the rule and the error it produced
 are recorded in [docs/host-constraints.md](docs/host-constraints.md) (Chinese).
 
+## Feedback
+
+设置 → dsh-sub2api → **反馈**. Write what happened and press 打开邮件发送.
+
+- **A reasonable report earns a 20 CNY credit**: bugs, unusable models, confusing billing, or a
+  feature request all count.
+- The button attaches the context a maintainer would ask for — plugin version, gateway, account,
+  model count, and the self-check summary.
+- **No API key and no conversation content** are included.
+- Without a mail client, use 复制内容 and send it to `pscly@outlook.com` yourself.
+
+The recipient is the `feedbackEmail` setting (default `pscly@outlook.com`); a self-hosted
+operator can point it at their own address.
+
 ## A reply that stops halfway
 
 Four different things look identical from outside: the model decided it was done, the upstream

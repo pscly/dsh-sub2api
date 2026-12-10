@@ -2,6 +2,23 @@
 
 ## 0.16.65
 
+- **There is a 反馈 tab now, and it says what a report is worth.** Until today a user could pay,
+  hit a problem and have no way to reach anyone — no support entry at all. The tab opens with
+  合理反馈送 20 元额度红包, a box for what happened, an optional contact field, and one button
+  that hands the mail client a finished message: plugin version, gateway, account, model count
+  and the self-check summary, with the API key and conversation content explicitly excluded.
+  A 复制内容 button covers machines without a mail client, and the recipient is the
+  `feedbackEmail` setting (default `pscly@outlook.com`) so a self-hosted operator can point it
+  at themselves.
+- Deliberately a `mailto:` rather than a silent POST: there is no relay endpoint yet, and
+  quietly shipping a user's report somewhere they cannot see would be worse than the extra
+  click. When a relay exists it is a one-line change.
+- Rendered the tab outside the settings page and looked at it before publishing; the test
+  asserts the reward text, the recipient in the href, the context fields, and that no `sk-…`
+  string can appear in the composed body.
+
+## 0.16.65
+
 - **When the catalogue has no `deepseek-flash`, the default model comes from the catalogue
   instead of nothing.** The guard added earlier refused to point DSH at a model the gateway
   does not serve — correct, but the outcome on such a gateway was that the plugin never set a

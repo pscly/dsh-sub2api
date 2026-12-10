@@ -255,6 +255,51 @@ function rechargeFixture(state, onRecharge) {
   };
 }
 
+console.log("\n[client] 反馈入口要能一键带全上下文");
+try {
+  const slots = [], elements = [];
+  let cursor = 0, first = true;
+  const react = {
+    ...reactStub,
+    createElement(type, props, ...children) {
+      const element = { type, props: props ?? {}, children };
+      elements.push(element);
+      return element;
+    },
+    useState(initial) {
+      const index = cursor++;
+      if (first) slots[index] = typeof initial === "function" ? initial() : initial;
+      return [slots[index], (value) => { slots[index] = value; }];
+    },
+    useEffect() {}, useMemo(fn) { return fn(); }, useRef(v) { return { current: v }; },
+  };
+  const { FeedbackTab } = captured.factory(() => react);
+  const state = {
+    version: "0.16.65", apiBase: "https://sub.svpai.net", email: "user@example.com",
+    feedbackEmail: "pscly@outlook.com", models: { models: [{ id: "glm-5.3" }] },
+  };
+  FeedbackTab({ state, onDiagnose: async () => ({ summary: "2 项需要处理", checks: [{ label: "余额", ok: false, detail: "为 0" }] }) });
+
+  const find = (pred) => elements.find((el) => pred(el));
+  const texts = elements.flatMap((el) => (typeof el.children?.[0] === "string" ? [el.children[0]] : []));
+  const joined = texts.join(" ");
+
+  // The reward is the reason anyone will use this, so it has to be on screen.
+  assert.match(joined, /20 元/, "要写明 20 元额度红包");
+
+  // One click must carry the whole context, and the key must not be in it.
+  const link = find((el) => typeof el.props?.href === "string" && el.props.href.startsWith("mailto:"));
+  assert.ok(link !== undefined, "要有 mailto 链接");
+  assert.match(link.props.href, /pscly%40outlook\.com/, "收件人要写进 mailto");
+  const decoded = decodeURIComponent(link.props.href);
+  assert.match(decoded, /0\.16\.65/, "要带版本");
+  assert.match(decoded, /sub\.svpai\.net/, "要带中转站地址");
+  assert.match(decoded, /不含密钥/, "要说明不包含密钥");
+  assert.doesNotMatch(decoded, /sk-[A-Za-z0-9]{8}/, "不能把密钥带进邮件");
+
+  pass("反馈入口", "红包文案、mailto 收件人、上下文齐备且不含密钥");
+} catch (error) { fail("反馈入口", error); }
+
 console.log("\n[client] 充值金额与实际到账预估");
 const pricing = { rechargeMultiplier: 2, rechargeTiers: [{ minYuan: 100, rate: 0.4166667 }] };
 try {

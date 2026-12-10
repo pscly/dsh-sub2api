@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.65
+
+- **When the catalogue has no `deepseek-flash`, the default model comes from the catalogue
+  instead of nothing.** The guard added earlier refused to point DSH at a model the gateway
+  does not serve — correct, but the outcome on such a gateway was that the plugin never set a
+  default at all, leaving new users on whatever provider the host had before. It now prefers a
+  deepseek model, falls back to the first visible one, and still refuses to invent anything
+  when the catalogue is empty.
+- Found while checking the aggregate group: `-用户-` currently serves 26 models and its only
+  DeepSeek entry is `deepseek-v4-pro`, while `用户` serves four (`deepseek-flash`,
+  `deepseek-pro`, `deepseek-v4-pro`, `deepseek-v4.1-flash`). Since the plugin's built-in is
+  `deepseek-flash`, that group had nothing for the fallback to work with.
+
 ## 0.16.64
 
 - Both READMEs explain how to read the new diagnostics row when a reply stops halfway, with a

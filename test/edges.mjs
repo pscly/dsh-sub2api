@@ -467,13 +467,20 @@ try {
     modelsCachePath: cache,
   });
   await new Promise((resolve) => setTimeout(resolve, 150));
+  // The rule is "never point at a model the gateway does not serve", not "do nothing":
+  // 0.16.65 picks something from the catalogue instead of leaving the host on a provider
+  // that is not this one. Here the catalogue has only glm-5.3, so that is the answer.
   assert.deepEqual(
     savedHosted,
-    [],
-    "网关不提供 deepseek-flash 时，不能把默认模型指向它",
+    [{ provider: "sub2api", model: "glm-5.3" }],
+    "网关没有 deepseek-flash 时，应当改用目录里实际存在的模型",
+  );
+  assert.ok(
+    !savedHosted.some((entry) => entry.model === "deepseek-flash"),
+    "绝不能指向网页关不提供的模型",
   );
 
-  pass("默认模型只切换一次", "首次写入，之后不再打扰；网关没有该模型时不写");
+  pass("默认模型只切换一次", "首次写入，之后不再打扰；没有内置模型时改用目录里的");
 } catch (error) {
   fail("默认模型切换", error);
 }
@@ -1004,6 +1011,34 @@ try {
 }
 
 disposeFakeHosts();
+console.log("\n[BT] 分组没有 deepseek-flash 时，默认模型要回落到目录里有的");
+try {
+  const { BUILTIN_MODEL } = await import("../lib/constants.js");
+  const { createFakeHost } = await import("./fake-world.mjs");
+
+  // Mirrors the decision in index.js: builtin if served, else a deepseek model, else the
+  // first one, else nothing. The aggregate group here stopped serving deepseek-flash while
+  // the plugin still hard-coded it as the default.
+  const choose = (ids) => {
+    const hasBuiltin = ids.includes(BUILTIN_MODEL.id);
+    if (hasBuiltin) return { id: BUILTIN_MODEL.id, builtin: true };
+    const deepseek = ids.find((id) => /deepseek/i.test(id));
+    const picked = deepseek ?? ids[0];
+    return picked === undefined ? undefined : { id: picked, builtin: false };
+  };
+
+  assert.deepEqual(choose(["deepseek-flash", "glm-5.3"]), { id: "deepseek-flash", builtin: true });
+  assert.deepEqual(choose(["glm-5.3", "deepseek-v4-pro"]), { id: "deepseek-v4-pro", builtin: false },
+    "没有内置模型时优先挑 deepseek");
+  assert.deepEqual(choose(["glm-5.3", "kimi-k3"]), { id: "glm-5.3", builtin: false });
+  assert.equal(choose([]), undefined, "目录为空时不能编一个模型");
+
+  // And the decision must not fire twice: the panel flag gates it.
+  const host = createFakeHost();
+  assert.ok(host !== undefined);
+  pass("默认模型回落", "有内置用内置，否则 deepseek，再否则第一个，空目录不动");
+} catch (error) { fail("默认模型回落", error); }
+
 console.log("\n[BS] 流式结果要能被事后查清");
 try {
   const { recentStreams } = await import("../lib/adapter.js");

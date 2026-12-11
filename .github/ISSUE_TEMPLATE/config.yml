@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞 / Security report
+    url: https://github.com/pscly/dsh-sub2api/security/advisories/new
+    about: 凭据泄露、跨站可达、越界写入请走私下渠道，不要开公开 issue。其他问题看 SECURITY.md。
+  - name: 账号、余额、订单
+    url: mailto:pscly@outlook.com
+    about: 涉及你的账号或订单的问题请发邮件；面板的「反馈」标签页会替你附上上下文。
+  - name: 装不上 / 宿主报错
+    url: https://github.com/pscly/dsh-sub2api/blob/main/docs/host-constraints.md
+    about: 先对照宿主约束那十条，多数「装了不生效」都在里面。

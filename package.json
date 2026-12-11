@@ -1,7 +1,7 @@
 {
   "name": "dsh-sub2api",
   "version": "0.16.67",
-  "description": "Sub2API provider for DeepSeek Harness (DSH): email sign-in, automatic API key and model provisioning, one panel for balance and recharge. Works with the hosted gateway or your own sub2api deployment",
+  "description": "Sub2API gateway for DeepSeek Harness (DSH): email sign-in, automatic key and model sync, balance and recharge in one panel. Hosted or self-hosted.",
   "type": "module",
   "license": "GPL-3.0-only",
   "main": "./lib/index.js",
@@ -63,7 +63,6 @@
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
-    "dsh-sub2api",
     "sub2api",
     "psapi",
     "llm",
@@ -73,7 +72,12 @@
     "openai-compatible",
     "model-router",
     "balance",
-    "recharge"
+    "recharge",
+    "deepseek",
+    "harness",
+    "self-hosted",
+    "context-window",
+    "ai-gateway"
   ],
   "scripts": {
     "test": "node scripts/check-unused.mjs && node scripts/check-dead-exports.mjs && node test/all.mjs",

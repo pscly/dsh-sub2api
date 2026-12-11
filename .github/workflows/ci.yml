@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
 
       # The plugin imports the host's LlmAdapter, tools and credential seam as
       # peer dependencies so it shares one copy with the registry. npm refuses
@@ -28,8 +29,10 @@ jobs:
       - name: Install the DSH host
         run: npm install -g --no-audit --no-fund @deepseek-ai/dsh@0.2.2-rc.5
 
+      # `npm ci`, not `npm install`: the lockfile is committed, so a drift between it and
+      # package.json should fail here instead of being papered over.
       - name: Install plugin dependencies
-        run: npm install --no-audit --no-fund --ignore-scripts --legacy-peer-deps
+        run: npm ci --no-audit --no-fund --ignore-scripts --legacy-peer-deps
 
       - name: Link host packages
         run: node scripts/link-host.mjs
@@ -54,11 +57,8 @@ jobs:
       - name: Test
         run: npm test
 
+      # The script that ships with the repo, not a hand-rolled grep: it packs a real tarball,
+      # unpacks it, and fails when a file the host needs is missing from `files` — including the
+      # nested modules a two-line grep never looked at.
       - name: Package contents
-        run: |
-          # npm writes the file listing to stderr, so a bare pipe captures only
-          # the tarball name and both greps fail on a package that is perfectly
-          # fine. Merging 2>&1 is the whole fix.
-          npm pack --dry-run --ignore-scripts 2>&1 | tee /tmp/pack.txt
-          grep -q 'cordis.patch.yml' /tmp/pack.txt
-          grep -q 'lib/index.js' /tmp/pack.txt
+        run: npm run check:pack

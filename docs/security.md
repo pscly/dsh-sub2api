@@ -82,10 +82,11 @@ grep -rn "maskSecret" lib/                                              # 展示
 
 插件在 DSH 的 web 服务下挂了 `/api/sub2api/*`。这些路由：
 
-- 只接受**回环或同源**请求（`Origin`/`Referer` 的 host 与 `Host` 一致）；跨站页面得到 403。
-- 浏览器声明 `Sec-Fetch-Site: cross-site` 的请求一律 403。
-- 写操作要求 `Content-Type: application/json`，跨站表单无法伪造（这类请求得到 415，不是 403——
-  它先被检查 contentType，再谈同源）。
+- 浏览器声明 `Sec-Fetch-Site: cross-site` 的请求一律 403（第一道，不区分读写）。
+- 其次只接受**回环或同源**请求（`Origin`/`Referer` 的 host 与 `Host` 一致），其余 403。
+- 写操作再要求 `Content-Type: application/json`，否则 415。**415 只发生在同源这一侧**：
+  同源页面里的 form 式 `text/plain` 提交、或非浏览器客户端没带 JSON 头。跨站页面带的是攻击者的
+  `Origin`，在上一道就被 403 拒了，走不到 415。
 - `/key/reveal`（明文回显密钥）走**同一道门**，没有额外的同源要求；它不缓存（`Cache-Control: no-store`）。
   这一点以前这里写反了：文档说它额外要求同源，代码里并没有，所以按代码改。
 - 它们**没有** DSH 自己的权限校验——这是宿主没提供的能力，插件在这一点上是受限的。所以别把 DSH 的端口
@@ -143,4 +144,7 @@ cat "$DSH_HOME/sub2api-panel-"*.json               # 只有 models / contextOver
 npm test            # 含「凭据键语法」「只删自有密钥」「面板状态容错」等守门测试
 ```
 
-有问题或发现与本文不符，直接开 issue：<https://github.com/pscly/dsh-sub2api/issues>
+发现与本文不符、或者有一般性问题：开 issue → <https://github.com/pscly/dsh-sub2api/issues>。
+
+**安全漏洞不要开公开 issue。** 走 [SECURITY.md](../SECURITY.md) 里的私下渠道（GitHub Security
+Advisories 或邮件），那里也写了支持范围与响应时间。

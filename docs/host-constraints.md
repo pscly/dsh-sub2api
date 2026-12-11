@@ -58,13 +58,17 @@ const scope = safe === "" ? "llm-sub2api" : `llm-sub2api-${safe}`;
 
 ---
 
-## 3. 凭据提供者只有六个方法
+## 3. 凭据提供者只有九个方法
+
+`@deepseek-ai/dsh-credentials` 的 `CredentialProvider` 抽象类（0.2.2-rc.5，`lib/types/index.d.ts`）：
 
 ```
-readRecord / modifyRecord / deleteRecord / set / resolve / unset / has
+resolve / describe / set / unset
+readRecord / describeRecord / listRecords / modifyRecord / deleteRecord
 ```
 
-**没有 `writeRecord`**。
+**没有 `writeRecord`，也没有 `has`**（曾经以为有 `has` 并写了进去——那是运行时的 `TypeError`，
+不是降级）。
 
 **当时的错**：迁移旧会话时我写了 `credentials.writeRecord(key, {...})`。
 
@@ -80,7 +84,8 @@ readRecord / modifyRecord / deleteRecord / set / resolve / unset / has
 **做法**：写记录用 `modifyRecord(key, async () => value)`；迁移整体包 `try/catch`，
 因为**迁移失败也要让读到的会话可用**。
 
-> `test/edges.mjs` 的 `[AN]` 用白名单卡住这件事，`[AL]` 卡住第 1 条的语法。
+> `test/edges.mjs` 的 `[AN]` 用白名单卡住这件事（并且会核对本节列出的方法名都真实存在于宿主 d.ts），
+> `[AL]` 卡住第 1 条的语法。
 
 ---
 
@@ -99,6 +104,17 @@ readRecord / modifyRecord / deleteRecord / set / resolve / unset / has
 否则会出现「代码能跑、商店说装不了」。
 
 > `[AE]` 断言两者相等。
+
+**当前的两处数字**（本节写死过一次，就漂过一次，所以这里明确列出）：
+
+| 位置 | 值 | 谁在用 |
+|---|---|---|
+| `engines.dsh` 与 `dsh.compatibility.dsh` | `>=0.2.1-rc.2 <0.3.0` | 宿主判定与商店 |
+| `peerDependencies` 的 `@deepseek-ai/dsh-*` | `>=0.2.2-rc.1 <0.3.0` | 只是共享实例的声明，判定时被忽略 |
+
+两者下限不同是故意的：`engines.dsh` 记录的是「装得进」，peers 记录的是「这套宿主 API 从哪版开始有」。
+0.2.1 上可能装得进但 `registerConfigurableProviders` 不在，表现为面板正常、provider 没注册。
+对外文案（README）必须引用 `engines.dsh` 那一行——`[CA]` 会核对它逐字出现在 README 里。
 
 ---
 
@@ -206,7 +222,7 @@ curl -s -b cookies.txt http://127.0.0.1:PORT/api/sub2api/status | jq .data.apiBa
 npm test          # 含上面几条的守门测试
 ```
 
-三条结构性防线：
+这几条是结构性防线（每一条都对应一个真实故障）：
 
 | 测试 | 防什么 |
 |---|---|

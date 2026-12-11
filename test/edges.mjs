@@ -2842,6 +2842,72 @@ try {
   pass("隐藏模型仍有元数据", `contextWindow=${resolved.context.contextWindow}`);
 } catch (error) { fail("隐藏模型仍有元数据", error); }
 
+console.log("\n[CF] 两版 README 必须逐字引用 engines.dsh 的兼容区间");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const range = pkg.engines.dsh;
+  const zh = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const en = await readFile(new URL("../README.en.md", import.meta.url), "utf8");
+
+  // The READMEs told three different stories about the supported DSH range for a while —
+  // `>= 0.2.2-rc.1` at the top, `<0.2.3` in the install section, and the manifest saying
+  // `>=0.2.1-rc.2 <0.3.0`. A reader could not tell which one the host would enforce. [AE]
+  // compares the two manifest fields; this compares the documents with those fields.
+  assert.ok(zh.includes(range), `README.md 里没有逐字写出 engines.dsh 的 ${range}`);
+  assert.ok(en.includes(range), `README.en.md 里没有逐字写出 engines.dsh 的 ${range}`);
+  assert.ok(!/<0\.2\.3(?!\d)/.test(zh.replace(/0\.16\.10[^\n]*/g, "")), "README.md 仍有旧的 <0.2.3 上界");
+  assert.ok(!/>=\s*0\.2\.2-rc\.1/.test(zh.replace(/实际建议 0\.2\.2-rc\.1/g, "")), "README.md 仍在把 0.2.2-rc.1 说成声明下限");
+  pass("兼容区间一致", range);
+} catch (error) { fail("兼容区间一致", error); }
+
+console.log("\n[CG] 文档里写的凭据方法必须真的存在于宿主");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const doc = await readFile(new URL("../docs/host-constraints.md", import.meta.url), "utf8");
+  const dts = await readFile(
+    new URL("../node_modules/@deepseek-ai/dsh-credentials/lib/types/index.d.ts", import.meta.url),
+    "utf8",
+  );
+  // Parse the fenced list only: the prose around it says things like "there is no `has`",
+  // and a whole-file scan reads that sentence as a claim that the method exists.
+  const section = doc.slice(doc.indexOf("## 3."), doc.indexOf("## 4."));
+  const fenced = (section.match(/```[\s\S]*?```/) ?? [""])[0];
+  const documented = new Set(
+    [...fenced.matchAll(/\b(readRecord|describeRecord|listRecords|modifyRecord|deleteRecord|resolve|describe|set|unset|has)\b/g)]
+      .map((m) => m[1]),
+  );
+  const real = new Set([...dts.matchAll(/abstract\s+(\w+)\s*\(/g)].map((m) => m[1]));
+  // `has` never existed; a doc that lists it sends the next person straight into a TypeError
+  // that `.catch()` cannot even swallow, because it throws while the call is evaluated.
+  const invented = [...documented].filter((name) => name === "has");
+  assert.deepEqual(invented, [], "文档里出现了宿主不存在的方法");
+  const unknown = [...documented].filter((name) => !real.has(name) && name !== "has");
+  assert.deepEqual(unknown, [], `文档列出的方法宿主里没有：${unknown.join(",")}`);
+  const missing = [...real].filter((name) => !documented.has(name));
+  assert.deepEqual(missing, [], `宿主的这些方法文档没提：${missing.join(",")}`);
+  pass("凭据方法清单", `${real.size} 个方法，文档一个不多一个不少`);
+} catch (error) { fail("凭据方法清单", error); }
+
+console.log("\n[CH] 上下文实测页与实测表必须是同一份数据");
+try {
+  const { readFile } = await import("node:fs/promises");
+  const { MODEL_REGISTRY } = await import("../lib/model-registry.js");
+  const measured = Object.entries(MODEL_REGISTRY)
+    .filter(([, facts]) => facts.source === "measured")
+    .map(([id]) => id.toLowerCase())
+    .sort();
+  const html = await readFile(new URL("../docs/context-windows.html", import.meta.url), "utf8");
+  const firstTable = html.split("<tbody>")[1].split("</tbody>")[0];
+  const ids = [...firstTable.matchAll(/<code>([^<]+)<\/code>/g)].map((m) => m[1].toLowerCase()).sort();
+  // The page claimed "24 models" while its table listed 18: six measured ids were added to the
+  // table later and the html was never regenerated, because nothing compared the two.
+  assert.deepEqual(ids, measured, `html 的实测行与 registry 不一致（html ${ids.length} / registry ${measured.length}）`);
+  const claimed = Number((html.match(/(\d+)\s*个模型/) ?? [])[1]);
+  assert.equal(claimed, measured.length, `标题写着 ${claimed} 个，表里 ${measured.length} 个`);
+  pass("实测页同步", `${measured.length} 行`);
+} catch (error) { fail("实测页同步", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

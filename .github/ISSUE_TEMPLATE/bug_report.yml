@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in the plugin does not work — a model, the sign-in, the panel, a recharge
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For anything that could leak a key or reach the panel from another origin, use
+        [SECURITY.md](../blob/main/SECURITY.md) instead — not a public issue.
+
+        Account, balance and order questions are faster by mail: `pscly@outlook.com`
+        (the panel's **反馈** tab fills in the context for you).
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Output of `npm ls dsh-sub2api`, or the `v…` shown at the top of the panel.
+      placeholder: 0.16.67
+    validations:
+      required: true
+
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH version
+      description: Output of `dsh --version`.
+      placeholder: 0.2.2-rc.5
+    validations:
+      required: true
+
+  - type: dropdown
+    id: gateway
+    attributes:
+      label: Which gateway
+      options:
+        - Public gateway (sub.svpai.net)
+        - My own sub2api deployment
+        - Another hosted sub2api
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got. Exact error text beats a paraphrase.
+      placeholder: |
+        Pressed "同步目录" in the Models tab.
+        Expected 12 models. Got: 还没有可用的 API Key，无法同步模型
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics output
+      description: |
+        Settings → dsh-sub2api → 诊断, copy the whole list. It contains the account email, key mask,
+        balance and the last streams' endings — **no key and no conversation content**.
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Startup log line
+      description: |
+        `grep sub2api ~/.dsh/logs/startup-*.log | tail -20` — the line
+        `[sub2api] 面板路由已注册：N 条（vX.Y.Z）` says whether the backend half mounted.
+      render: text
+    validations:
+      required: false

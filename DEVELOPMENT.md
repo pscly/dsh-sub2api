@@ -1,7 +1,7 @@
 # 开发说明
 
 `dsh-sub2api`：把 sub2api 中转站接进 DSH。当前版本 0.16.67，已在 npm 发布，
-在 4 个插件目录站有收录。
+在官方市场（DSH Discover 的数据源）与 4 个第三方目录站有收录。
 
 ## 一分钟上手
 
@@ -29,7 +29,7 @@ dsh plugin --profile <你的profile> add $PWD
 
 ## 先读这两份
 
-- **[docs/host-constraints.md](docs/host-constraints.md)** —— 宿主有九条硬约束，
+- **[docs/host-constraints.md](docs/host-constraints.md)** —— 宿主有十条硬约束，
   违反了不是降级而是直接炸（凭据键语法、`engines.dsh` 判定、Docker 绑定地址……）。
   **改任何涉及凭据、配置、启动的东西之前先读它。**
 - **[docs/security.md](docs/security.md)** —— 凭据存哪、传什么、日志里有什么。
@@ -63,15 +63,15 @@ gh release create v<版本> --title "v<版本> — <一句话>" --notes-file <�
 > 顺带记一笔：`npm publish` 之后 registry 上的 `latest` 可能几分钟才更新，`npm view` 会先空一阵，
 > 别急着以为失败又发一次。
 >
-> GitHub Release 不是必须的，但仓库里已经有（v0.14.0），而 0.15/0.16 的十几个 tag 都没有——
-> 要么补上要么别开这个头，别只做一半。
+> GitHub Release 不是每版都必须，但从 0.16.67 起每版都建：右侧栏的 Latest Release 是访客判断
+> 「这项目还活着吗」的第一信号，停在半年前的版本等于自己宣布停更。0.15.x–0.16.66 不回填。
 
 ## 测试布局
 
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
 | `test/smoke.mjs` | 22 | 假网关 + 假支付站 + 内存凭据，跑真实入口 |
-| `test/edges.mjs` | 82 | 宿主接口白名单、凭据语法、并发、迁移、密钥归属、工具输出契约、strictHost、文档一致性 |
+| `test/edges.mjs` | 85 | 宿主接口白名单、凭据语法、并发、迁移、密钥归属、工具输出契约、strictHost、文档一致性 |
 | `test/client-load.mjs` | 15 | 复现 ModuleLoader 契约，渲染组件 |
 
 这张表由 `test/all.mjs` 校验：每跑完一个套件，它把实际 "N/N 通过" 与这里写的数字比一次，

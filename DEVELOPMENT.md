@@ -1,6 +1,6 @@
 # 开发说明
 
-`dsh-sub2api`：把 sub2api 中转站接进 DSH。当前版本 0.16.67，已在 npm 发布，
+`dsh-sub2api`：把 sub2api 中转站接进 DSH。当前版本 0.16.68，已在 npm 发布，
 在官方市场（DSH Discover 的数据源）与 4 个第三方目录站有收录。
 
 ## 一分钟上手

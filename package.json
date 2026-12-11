@@ -1,6 +1,6 @@
 {
   "name": "dsh-sub2api",
-  "version": "0.16.67",
+  "version": "0.16.68",
   "description": "Sub2API gateway for DeepSeek Harness (DSH): email sign-in, automatic key and model sync, balance and recharge in one panel. Hosted or self-hosted.",
   "type": "module",
   "license": "GPL-3.0-only",

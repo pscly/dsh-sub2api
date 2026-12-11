@@ -20,6 +20,10 @@
 凭据库是 **DSH 宿主自己**的存储（`@deepseek-ai/dsh-credentials`），不是插件私造的文件：插件只负责写记录，
 加密/权限/生命周期由宿主负责。卸载插件时记录随之消失。
 
+老版本（0.16.22 之前）把会话写在**不分 profile** 的 `llm-sub2api/session` 里。升级后第一条读到它的 profile
+会认领这条记录（把 `owner` 写进去），之后的 profile 看到 owner 不是自己就保持未登录——否则第二个 profile
+会直接穿上第一个的账号。认领它的 profile 登出时，这条老记录一并删除。
+
 ---
 
 ## 传输
@@ -78,11 +82,33 @@ grep -rn "maskSecret" lib/                                              # 展示
 
 插件在 DSH 的 web 服务下挂了 `/api/sub2api/*`。这些路由：
 
-- 只接受**回环或同源**请求（`Origin`/`Referer` 的 host 与 `Host` 一致）；跨站请求一律 403。
-- 写操作要求 `Content-Type: application/json`，跨站表单无法伪造。
-- `/key/reveal`（明文回显密钥）额外要求同源，且从不缓存。
+- 只接受**回环或同源**请求（`Origin`/`Referer` 的 host 与 `Host` 一致）；跨站页面得到 403。
+- 浏览器声明 `Sec-Fetch-Site: cross-site` 的请求一律 403。
+- 写操作要求 `Content-Type: application/json`，跨站表单无法伪造（这类请求得到 415，不是 403——
+  它先被检查 contentType，再谈同源）。
+- `/key/reveal`（明文回显密钥）走**同一道门**，没有额外的同源要求；它不缓存（`Cache-Control: no-store`）。
+  这一点以前这里写反了：文档说它额外要求同源，代码里并没有，所以按代码改。
 - 它们**没有** DSH 自己的权限校验——这是宿主没提供的能力，插件在这一点上是受限的。所以别把 DSH 的端口
   直接暴露到公网；要远程访问，用 DSH 的 `--host` 绑具体地址并放在反向代理与鉴权后面。
+
+### 已知的残余风险：DNS rebinding
+
+浏览器认为"同源"的判定可以被 DNS rebinding 绕过：一个页面把自己注册成 `evil.test`，让这个域名解析到
+`127.0.0.1`，于是它发出的请求在本机看来 `Host` 与 `Origin` 都是 `evil.test`，同源判定成立。这类请求能
+读到明文密钥（`/key/reveal`）也能操作面板。
+
+想关掉这条路，把 `strictHost` 设成 `true`：
+
+```yaml
+- id: llm-sub2api
+  config:
+    strictHost: true
+```
+
+开启后每个请求的 `Host` 必须是回环地址（`127.0.0.1`、`localhost`、`::1`）或 DSH 的绑定地址，否则 403。
+默认关闭，因为用域名访问 DSH（反代、隧道）时 `Host` 本来就是那个域名，开了会把自己的面板挡在外面。
+
+真正的边界仍然是：这个面板没有宿主级鉴权。**要暴露到公网，就在前面加一层自己的鉴权**。
 
 ---
 

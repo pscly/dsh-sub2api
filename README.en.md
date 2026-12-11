@@ -219,6 +219,12 @@ The panel's `/api/sub2api/*` routes accept loopback or same-origin requests only
 JSON for writes, but they carry **no DSH permission check** (the host does not offer one), so
 do not expose the DSH port directly to the internet.
 
+A same-origin check cannot stop DNS rebinding (the attacker's page is same-origin from the
+browser's point of view), so `strictHost: true` adds a fence on the one header rebinding
+cannot forge: the request's `Host` must name loopback or the listener's bind address. It is
+off by default because a deployment reached through a domain would refuse itself. Whatever
+you do, put authentication in front before exposing this port.
+
 ## Before changing this plugin
 
 The host has a handful of hard constraints that fail loudly rather than degrade — the

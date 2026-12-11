@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.16.67
+
+一轮完整的代码审查：三个并行复查（宿主 API 对齐、面板前端、路由与文档）加我自己逐条复核，只改
+被证实的东西。每条都能在 `test/edges.mjs` / `test/smoke.mjs` 里找到对应的守门测试。
+
+- **`sub2api_models` 工具以前每次调用都失败。** 它的结构化输出里带了 `contextSource`，但输出 schema 声明了
+  `additionalProperties: false` 却没列这个字段，宿主会把它判成一次失败的调用（`ToolOutputError`），不是
+  丢字段。旧的测试直接读 `out.models[0].contextSource`，绕过了校验，所以一直绿。`[BU]` 现在用宿主自己的
+  `validateJsonSchemaValue` 跑两个工具的输出。
+- **一次"没有密钥"的同步失败会让模型目录永久瘫痪。** `catalog.refresh()` 的 `no_api_key` 抛在第一个
+  `await` 之前，`finally` 清掉的槽位紧接着又被赋回一个已 reject 的 promise，于是 `inflight` 永远非空：
+  之后每次刷新都复用它，`routes.js` 的"充值到账后自动同步"也被这行短路。修法是把无密钥检查提到共享
+  promise 之外，并让 `finally` 只释放自己那一次的槽位。`[BW]`
+- **重建密钥只加不删。** `/key` 先写 `managedKeyId` 再读它，两个 id 永远不同，删除分支是死代码——
+  实测两次重建留下三把 `dsh`。同时 `pickKey` 只按名字取第一条，`keyGroup` 切换后每次登录都会再造一把。
+  现在先读归属 id 再建新钥，并且优先挑"已经在目标分组里的那把"。`[BV]`
+- **一个 profile 的登录会被所有 profile 继承。** 升级前的共享会话记录没有 owner，谁先启动谁读进自己的键，
+  第二个 profile 于是显示别人的邮箱、还会去采纳那个账号的密钥。现在第一条读到的 profile 用
+  `modifyRecord` 在记录里认领（`owner`），其余 profile 看到 owner 不是自己就保持未登录；认领者登出时
+  老记录一并删除，不会"登出后下次启动又自动登录"。`[AM]`
+- **`defaultReasoningEffort` 会给模型判死刑。** 配置写 `minimal` 时，`gpt-6.2/6.1` 家族不接受这一档，
+  而宿主对未声明的 `defaultEffort` 直接抛 `INVALID_MODEL_REASONING`——模型在发请求前就废了。现在只在该
+  模型自己的档位里下发，不匹配就丢掉。`[BY]`
+- **换账号后计费倍率沿用上一个账号的。** `billingCache` 只在 5 分钟 TTL 后失效，登录/登出/重建密钥都不清，
+  于是面板会把 A 的 6.67× 显示在 B 的余额旁边。现在这三处都作废缓存。`[CA]`
+- **没有 `agentDefaultModel` 服务的宿主上，面板状态从来不会被读。** 白名单、手填容量、以及"这把密钥是
+  本插件建的"这个 id 全在 sidecar 里，只有默认模型那一步会 `load()` 它；缺这个服务时它们等于不存在——
+  白名单失效，密钥归属判定失效（于是老密钥不再被替换）。现在挂载时读一次，`/status` 也 await 它。`[CB]`
+- **被隐藏的模型一问三不知。** `resolveModel` 只在 `visible()` 里找，而 `visible()` 已经滤掉白名单外的和
+  健康检查判死的模型；宿主却仍会为会话里已选中的模型查询元数据。现在先查完整目录，再按同样的链解析容量。
+  `[CE]`
+- **`measure` 测出来的容量被标成"手填"。** 两者都存在 override 槽里，但一个是证据一个是主张。现在测量结果
+  单独记一个标记，面板显示"实测"，手填覆盖后回到"手填"。`[CB]`（smoke 的 `[6.75]`）
+- **支付页价格表读一半也敢标"实时"。** 档位字面量解析失败时保留了 `rate`，调用方再用配置补齐档位却仍写
+  `source: "live"`；现在读不全就整体回退到配置。`presets` 的正则会把 `99.9` 截成 `99`，档位匹配也不再
+  假设调用方排好序。`[BZ]`
+- **请求体读到一半断开，handler 直接 reject。** `readJsonBody` 在 `try` 外面，客户端中途断连会以
+  `aborted` 冒出去（宿主那边是一条 warn + 空 400）。现在回一句"请求体没有读完"。`[CC]` 之外的同层修复。
+- **DNS rebinding 有了可选的闸门。** 同源判定在 rebinding 下是成立的（`Host`/`Origin` 都是攻击者的名字），
+  所以新增 `strictHost`：开启后 `Host` 必须是回环或绑定地址。默认关闭，因为用域名访问 DSH 会被自己挡住。
+  `docs/security.md` 也把"`/key/reveal` 额外要求同源"这句错话改回事实。`[CC]`
+- **客户端四件事：** 登录过期现在有提示和「重新登录」按钮（`sessionExpired` 以前没人读）；复制密钥先武装
+  自动隐藏再写剪贴板（非安全上下文里 `navigator.clipboard` 是 undefined，旧顺序会让明文一直留在屏幕上）；
+  "全不选 + 保存"不再被反转成"显示全部"；弹窗被拦时不再谎称"已打开支付页"，订单也会在切 tab 后保留。
+  `[CD]`
+- **测试与文档的门。** `test/edges.mjs` 里那个替换 `globalThis.fetch` 的测试没还原，会毒到后面所有用例；
+  冒烟测试把面板状态写进真实的 `$DSH_HOME`；套件结束时没有 `disposeFakeHosts()`，进程跑完不退出。
+  `DEVELOPMENT.md` 的测试项数（108）与 `docs/host-constraints.md`（75）都是旧数——现在由 `test/all.mjs`
+  拿本次实际通过数比对，不一致就整体失败。另外 CI 矩阵里挂着的 Node 22 低于 `engines.node`，已去掉。
+
+
 ## 0.16.66
 
 - **There is a 反馈 tab now, and it says what a report is worth.** Until today a user could pay,

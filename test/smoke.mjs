@@ -56,8 +56,21 @@ host.services.set("credentials", credentials);
 
 // Keep every byte the plugin writes inside the temp dir: the smoke test must
 // not leave a catalog cache in the real $DSH_HOME.
+// Every file the plugin writes goes to a temp path. The panel sidecar matters as much as
+// the catalog cache: it used to default to `$DSH_HOME`, so this suite edited the state of
+// the machine it ran on and a leftover override made the "upstream value wins" assertion
+// fail on the next run.
 const cachePath = join(tmpdir(), `dsh-sub2api-smoke-${process.pid}.json`);
-apply(host.ctx, { apiBase: sub2apiBase, payBase, keyName: "dsh", modelsCachePath: cachePath });
+const panelPath = join(tmpdir(), `dsh-sub2api-smoke-panel-${process.pid}.json`);
+const selectionPath = join(tmpdir(), `dsh-sub2api-smoke-selection-${process.pid}.json`);
+apply(host.ctx, {
+  apiBase: sub2apiBase,
+  payBase,
+  keyName: "dsh",
+  modelsCachePath: cachePath,
+  panelPath,
+  selectionPath,
+});
 
 const harness = await startRouteHarness(host.registered.routes);
 
@@ -312,12 +325,22 @@ try {
 
   const after = await json(harness.base, "/api/sub2api/models");
   const saved = after.models.find((m) => m.id === "glm-5.2");
-  assert.equal(saved.contextSource, "panel", "测量结果要作为手填值保存下来");
+  // A probed value and a typed one both land in the override slot, and the panel labels
+  // them differently: evidence versus a claim.
+  assert.equal(saved.contextSource, "measured", "测量结果要标成实测，而不是手填");
   assert.equal(saved.contextWindow, measured.contextWindow);
   assert.ok(target, "测前模型存在");
 
+  // A manual edit over the same model takes the provenance back to "typed".
+  const edited = await json(harness.base, "/api/sub2api/models/context", {
+    id: "glm-5.2",
+    contextWindow: 180_000,
+  });
+  const changed = edited.models.models.find((m) => m.id === "glm-5.2");
+  assert.equal(changed.contextSource, "panel", "手填的值不能继续标成实测");
+
   chatHooks.contextLimit = undefined;
-  pass("测得的容量写回面板", `${Math.round(measured.contextWindow / 1000)}k`);
+  pass("测得的容量写回面板", `${Math.round(measured.contextWindow / 1000)}k，手填后改回 panel`);
 } catch (error) {
   chatHooks.contextLimit = undefined;
   fail("自动测量容量", error);
@@ -562,6 +585,8 @@ try {
 
 disposeFakeHosts();
 await rm(cachePath, { force: true });
+await rm(panelPath, { force: true });
+await rm(selectionPath, { force: true });
 await harness.close();
 await sub2api.close();
 await payCenter.close();

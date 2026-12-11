@@ -262,7 +262,7 @@ keyGroup: "-用户-"     # 或填数字 id
 | `requestTimeoutMs` | 300000 | 普通请求超时 |
 | `streamIdleTimeoutMs` | 300000 | 流式请求空闲超时 |
 | `modelsCachePath` | `$DSH_HOME/sub2api-models.json` | 模型目录缓存 |
-| `panelPath` | `$DSH_HOME/sub2api-panel.json` | 面板状态（可见模型 + 手填容量） |
+| `panelPath` | `$DSH_HOME/sub2api-panel-<profile>.json` | 面板状态（可见模型 + 手填/实测容量），按 profile 隔离 |
 | `visibleModels` | 全部 | 运营方统一指定可见模型（优先于面板选择） |
 | `contextWindow` | 逐模型解析 | 强制覆盖**所有**模型的上下文窗口 |
 | `defaultContextWindow` | 128000 | 上游未声明时的兜底值 |
@@ -271,6 +271,7 @@ keyGroup: "-用户-"     # 或填数字 id
 | `showSidebarQuota` | false | 侧边栏余额卡片 |
 | `autoProvision` | true | 登录后自动建 Key |
 | `announceToAgent` | true | 向 agent 注入插件说明 |
+| `strictHost` | false | 只接受 `Host` 为回环或绑定地址的请求（防 DNS rebinding）。用域名访问 DSH 时必须留空 |
 
 ---
 
@@ -327,13 +328,17 @@ Cannot switch to sub2api/...: no context capacity; configure contextWindow on th
 
 | 数据 | 位置 | 权限 |
 |---|---|---|
-| 登录会话（token） | DSH 凭据库 record `llm-sub2api/session` | 0600 |
-| API Key | 凭据引用 `SUB2API_API_KEY` | 0600 |
-| 模型目录缓存 | `$DSH_HOME/sub2api-models.json` | 0600 |
-| 面板状态 | `$DSH_HOME/sub2api-panel.json` | 0600 |
+| 登录会话（token） | DSH 凭据库 record `llm-sub2api-<profile>/session` | 0600 |
+| API Key | 凭据引用 `SUB2API_API_KEY_<PROFILE>` | 0600 |
+| 模型目录缓存 | `$DSH_HOME/sub2api-models.json`（跨 profile 共用） | 0600 |
+| 面板状态 | `$DSH_HOME/sub2api-panel-<profile>.json` | 0600 |
 | 密码 | **不保存** | — |
 
-- 所有 `/api/sub2api/*` 路由只接受本机回环请求，非本机一律 403。
+会话与密钥都按 profile 隔离：同一个 `$DSH_HOME` 下开第二个 profile，不会穿上第一个的账号。
+（升级前那种全局记录只会被**一个** profile 继承，其余保持未登录。）
+
+- 所有 `/api/sub2api/*` 路由只接受回环或同源请求：跨站页面得到 403，跨站表单（非 JSON）得到 415。
+  端口直接用域名/内网 IP 访问另一台机器时，同源即放行。
 - 日志与错误信息不含 token、密钥或密码；错误体里的对象会被解包成可读文案，不会出现 `[object Object]`。
 - 支付链接里的 `token` 只在用户点「去支付」时生成，不落盘、不写日志。
 
@@ -593,7 +598,7 @@ npm test                       # 51 项检查，全部离线
 
 测试用假 sub2api、假支付站、假宿主跑**真实插件入口**，覆盖：注册开通、重复登录复用密钥、错误密码、零余额状态、充值解禁、流式对话、模型可见性、单模型容量覆盖、诊断、命令、登出清理、无头环境、缺服务降级、错误体解包、选组规则、客户端模块契约。
 
-CI（GitHub Actions）在 Node 22 与 24 上跑同一套测试并校验打包内容。
+CI（GitHub Actions）在 Node 24（`engines.node` 声明的最低大版本）上跑同一套测试并校验打包内容。
 
 ## 许可证
 

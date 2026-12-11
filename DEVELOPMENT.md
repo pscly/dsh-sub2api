@@ -1,6 +1,6 @@
 # 开发说明
 
-`dsh-sub2api`：把 sub2api 中转站接进 DSH。当前版本 0.16.66，已在 npm 发布，
+`dsh-sub2api`：把 sub2api 中转站接进 DSH。当前版本 0.16.67，已在 npm 发布，
 在 4 个插件目录站有收录。
 
 ## 一分钟上手
@@ -8,7 +8,7 @@
 ```sh
 npm install --ignore-scripts --legacy-peer-deps
 node scripts/link-host.mjs     # 把宿主包链进来
-npm test                        # 108 项，不联网
+npm test                        # 全部单元/边界/客户端测试，不联网
 npm run check:all               # 发布前：未用导入、死导出、打包完整性、外链
 ```
 
@@ -64,7 +64,10 @@ git push --tags
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
 | `test/smoke.mjs` | 22 | 假网关 + 假支付站 + 内存凭据，跑真实入口 |
-| `test/edges.mjs` | 72 | 宿主接口白名单、凭据语法、并发、迁移、样式类、文档一致性 |
+| `test/edges.mjs` | 82 | 宿主接口白名单、凭据语法、并发、迁移、密钥归属、工具输出契约、strictHost、文档一致性 |
 | `test/client-load.mjs` | 15 | 复现 ModuleLoader 契约，渲染组件 |
+
+这张表由 `test/all.mjs` 校验：每跑完一个套件，它把实际 "N/N 通过" 与这里写的数字比一次，
+不一致就整体失败。以前这几个数字各写各的（`108`、`75`，实际 109），谁也没发现。
 
 改代码后 `npm test` 必须全绿再提交。

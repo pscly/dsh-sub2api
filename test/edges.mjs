@@ -2059,14 +2059,43 @@ try {
   );
 
   // And a provider that throws on modify must not break the read.
+  //
+  // It must also not *adopt* the record: inheriting a pre-scoping session without being
+  // able to claim it is how a second profile wears the first one's account. A store that
+  // cannot write a claim cannot keep a refreshed session either, so failing closed costs
+  // the user a login rather than handing them somebody else's account.
   const hostile = { ...provider, modifyRecord: async () => { throw new Error("nope"); } };
   const store2 = new SessionStore({
     credentials: () => hostile, api: {}, apiKeyEnv: () => "X", profile: () => "mig2",
   });
   const carried = await store2.read().catch((error) => error);
-  assert.equal(carried?.email, "old@example.com", `读取不能因迁移失败而抛：${carried}`);
+  assert.equal(carried, undefined, `读取应返回未登录而不是抛错或冒充登录：${carried}`);
 
-  pass("会话迁移", "旧记录搬到新键，迁移失败也不影响读取");
+  // Two profiles on one DSH_HOME: the first start claims the old record, the second one
+  // stays signed out. Previously both inherited it — measured with a profile that had
+  // never been signed into answering `loggedIn: true` with the other profile's email, and
+  // then adopting that account's API key.
+  const shared = new Map([
+    ["llm-sub2api/session", { kind: "grant", payload: { accessToken: "t", expiresAt: Date.now() + 3600_000, email: "owner@example.com" } }],
+  ]);
+  const storeProvider = {
+    readRecord: async (key) => shared.get(key),
+    modifyRecord: async (key, update) => { shared.set(key, await update(shared.get(key))); return shared.get(key); },
+    deleteRecord: async (key) => { shared.delete(key); },
+    set: async () => {}, resolve: async () => undefined, unset: async () => {},
+  };
+  const first = new SessionStore({ credentials: () => storeProvider, api: {}, apiKeyEnv: () => "K1", profile: () => "pf1" });
+  const second = new SessionStore({ credentials: () => storeProvider, api: {}, apiKeyEnv: () => "K2", profile: () => "pf2" });
+  assert.equal((await first.read())?.email, "owner@example.com", "先启动的 profile 继承旧会话");
+  assert.equal(await second.read(), undefined, "后启动的 profile 不能也继承它");
+  assert.equal(await second.read(), undefined, "重复读取也不能改主意");
+
+  // Logging out must not resurrect it: the claim is removed with the session.
+  await first.clear();
+  const firstAgain = new SessionStore({ credentials: () => storeProvider, api: {}, apiKeyEnv: () => "K1", profile: () => "pf1" });
+  assert.equal(await firstAgain.read(), undefined, "登出后下一次启动不能再自动登录");
+
+  pass("会话迁移", "旧记录只被一个 profile 继承，迁移失败不冒充登录，登出不留后门");
 } catch (error) { fail("会话迁移", error); }
 
 console.log("\n[AL] 凭据键与引用的语法必须被遵守");
@@ -2104,6 +2133,9 @@ try {
 } catch (error) { fail("凭据语法", error); }
 
 console.log("\n[AK] 一次 5xx 不能就把好模型藏起来");
+// Restored in `finally`: this block replaces the global transport, and leaving it replaced
+// made every later test that talks to a fake server fail with "bad is not valid JSON".
+const savedFetchForHealth = globalThis.fetch;
 try {
   const { checkAvailability } = await import("../lib/sub2api/health.js");
 
@@ -2136,8 +2168,7 @@ try {
   pass("健康探测抗抖动", "瞬时 5xx 重试一次，4xx 不重试");
 } catch (error) { fail("健康探测抗抖动", error); }
 finally {
-  const { createFakeGateway } = await import("./fake-world.mjs").catch(() => ({ createFakeGateway: undefined }));
-  void createFakeGateway;
+  globalThis.fetch = savedFetchForHealth;
 }
 
 console.log("\n[AJ] Agent 工具也要标出容量来源");
@@ -2420,6 +2451,401 @@ try {
 } catch (error) {
   fail("思考档位", error);
 }
+
+console.log("\n[BU] 工具的结构化输出必须过宿主的 schema 校验");
+try {
+  const { buildTools } = await import("../lib/tools.js");
+  const { validateJsonSchemaValue } = await import("@deepseek-ai/dsh-tools");
+  const { tmpdir } = await import("node:os");
+
+  // The host validates every tool value against the declared output schema, and
+  // `additionalProperties: false` makes one undeclared field a *failed call*, not a dropped
+  // field. `sub2api_models` returned `contextSource` without declaring it, so the tool threw
+  // ToolOutputError on every invocation — after simply reading the object directly, which is
+  // what the older check here did.
+  const models = [
+    { id: "measured-model", name: "measured-model", contextWindow: 950272, contextSource: "known" },
+    { id: "probed-model", name: "probed-model", contextWindow: 200000, contextSource: "measured", vision: true },
+    { id: "estimate-model", name: "estimate-model", contextWindow: 1000000, contextSource: "registry" },
+    { id: "upstream-model", name: "upstream-model", contextWindow: 64000, contextSource: "upstream" },
+  ];
+  const catalog = {
+    load: async () => {}, visible: () => models, models, listModels: () => models, lastError: undefined,
+  };
+  const signedOut = buildTools({
+    catalog,
+    session: { read: async () => undefined, apiKey: async () => undefined, accessToken: async () => undefined },
+    api: {},
+    cfg: () => ({ apiBase: "https://x" }),
+  });
+  const signedIn = buildTools({
+    catalog,
+    session: {
+      read: async () => ({ email: "a@b.c", user: { id: 1 } }),
+      apiKey: async () => "sk-abcdefghijklmnop",
+      accessToken: async () => "tok",
+    },
+    api: { profile: async () => ({ email: "a@b.c", balance: 1.5 }) },
+    cfg: () => ({ apiBase: "https://x" }),
+  });
+
+  const calls = [
+    ...signedOut.map((tool) => [tool, {}]),
+    ...signedIn.map((tool) => [tool, { limit: 3 }]),
+  ];
+  const violations = [];
+  for (const [tool, args] of calls) {
+    const value = await tool.execute(args);
+    for (const said of validateJsonSchemaValue(tool.output.schema, value, "value")) {
+      violations.push(`${tool.name}: ${said}`);
+    }
+  }
+  assert.deepEqual(violations, [], violations.join("；"));
+  void tmpdir;
+  pass("工具输出契约", `${calls.length} 次调用全部通过宿主校验`);
+} catch (error) { fail("工具输出契约", error); }
+
+console.log("\n[BV] 重建密钥只留一把，不是每次多一把");
+try {
+  const { apply } = await import("../lib/index.js");
+  const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const gateway = startFakeSub2Api({});
+  const gatewayBase = await gateway.listen();
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  const stamp = `edges-keys-${process.pid}`;
+  apply(host.ctx, {
+    apiBase: gatewayBase,
+    payBase: "",
+    keyName: "dsh",
+    modelsCachePath: join(tmpdir(), `dsh-sub2api-${stamp}-models.json`),
+    panelPath: join(tmpdir(), `dsh-sub2api-${stamp}-panel.json`),
+    selectionPath: join(tmpdir(), `dsh-sub2api-${stamp}-selection.json`),
+  });
+  const harness = await startRouteHarness(host.registered.routes);
+  const post = async (path, body) => {
+    const response = await fetch(harness.base + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    const payload = await response.json();
+    if (payload.ok !== true) throw new Error(`${path}: ${payload.error ?? "failed"}`);
+    return payload.data;
+  };
+
+  try {
+    await post("/api/sub2api/auth", { email: "rotate@example.com", password: "secret-123" });
+    assert.equal(gateway.keys.length, 1, "登录后应当只有一把 dsh 密钥");
+
+    const first = await post("/api/sub2api/key", { force: true });
+    assert.equal(first.reused, false, "force 必须新建");
+    const second = await post("/api/sub2api/key", { force: true });
+    assert.equal(second.reused, false);
+
+    // Rotation, not accumulation: the old key is ours (its id was recorded), so it goes.
+    // Reading the recorded id *after* writing the new one compared two different keys and
+    // never matched; measured, two rebuilds left three `dsh` keys behind.
+    assert.equal(gateway.keys.length, 1, `重建后应当只剩一把，实际 ${gateway.keys.map((k) => k.name).join(",")}`);
+    assert.equal(gateway.keys[0].name, "dsh");
+  } finally {
+    await harness.close();
+    await gateway.close();
+  }
+  pass("密钥重建", "每次重建替换上一把，不累积");
+} catch (error) { fail("密钥重建", error); }
+
+console.log("\n[BW] 没有密钥的一次同步失败，不能让目录永久瘫痪");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  let key;
+  let calls = 0;
+  const catalog = new ModelCatalog({
+    api: { gatewayModels: async () => { calls += 1; return { data: [{ id: "m1" }, { id: "m2" }] }; } },
+    cachePath: () => join(tmpdir(), `dsh-sub2api-edges-inflight-${process.pid}.json`),
+    visibleModels: () => [],
+    apiKey: async () => key,
+    logger: { info() {}, warn() {} },
+  });
+
+  const refused = await catalog.refresh().catch((error) => error);
+  assert.equal(refused.code, "no_api_key", `应当说明没有密钥，实际 ${refused}`);
+  // The throw happens before the first await, so the promise had already rejected while the
+  // finally cleared the slot the assignment was about to fill again: `inflight` stayed a
+  // rejected promise forever and every later refresh reused it.
+  assert.equal(catalog.inflight, undefined, "没有密钥不该占住去重槽");
+
+  key = "sk-now-present";
+  const count = await catalog.refresh();
+  assert.equal(count, 2, "补上密钥后必须能同步");
+  assert.equal(calls, 1, "只应真正请求一次网关");
+  pass("同步失败不毒化", "第一次 no_api_key，第二次照常同步");
+} catch (error) { fail("同步失败不毒化", error); }
+
+console.log("\n[BY] 默认思考档位不在模型的档位里时不能下发");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const make = (effort) => new ModelCatalog({
+    api: {},
+    cachePath: () => "/tmp/unused.json",
+    visibleModels: () => [],
+    reasoningModels: () => [],
+    defaultReasoningEffort: () => effort,
+    apiKey: async () => undefined,
+    logger: { info() {}, warn() {} },
+  });
+
+  // The host refuses a defaultEffort it did not see declared (INVALID_MODEL_REASONING) and
+  // the model then fails before any request is built. `minimal` is what the settings schema
+  // advertises, and gpt-6.2/6.1 do not accept it.
+  const strict = make("minimal");
+  assert.equal(strict.reasoningFor("gpt-6.2-sol").defaultEffort, undefined, "gpt-6.2 不接受 minimal");
+  assert.equal(strict.reasoningFor("deepseek-v4.1-flash").defaultEffort, "minimal", "支持的模型照常下发");
+  assert.equal(make("xhigh").reasoningFor("gpt-6.2-sol").defaultEffort, "xhigh");
+  pass("默认档位校验", "不支持的档位直接丢掉，模型仍可用");
+} catch (error) { fail("默认档位校验", error); }
+
+console.log("\n[BZ] 支付页价格表读不全就别冒充实时");
+try {
+  const { parsePayPricing } = await import("../lib/pay.js");
+  const { multiplierFor } = await import("../lib/constants.js");
+
+  const good = parsePayPricing('var rate = 2; var tiers = [{"min_yuan":50,"rate":0.5},{"min_yuan":100,"rate":0.4166667}];');
+  assert.equal(good.multiplier, 2);
+  assert.deepEqual(good.tiers.map((t) => t.minYuan), [100, 50], "档位按门槛降序");
+
+  const noSemicolon = parsePayPricing('var rate = 2; var tiers = [{"min_yuan":50,"rate":0.5}]\n');
+  assert.equal(noSemicolon.tiers.length, 1, "分号可以省掉");
+
+  // A literal that cannot be read used to leave `multiplier` standing, and the caller then
+  // filled the tiers from config and still labelled the result "live".
+  assert.equal(parsePayPricing("var rate = 2; var tiers = [{oops}];"), undefined, "档位读不出来就整体回退");
+
+  const presets = parsePayPricing('var rate = 2; var tiers = []; data-amount="99.9" data-amount="50"');
+  assert.deepEqual(presets.presets, [50, 99.9], "小数预设不能被截断");
+
+  // Order-independent: the pay page's own table is not guaranteed to be sorted here.
+  assert.equal(
+    multiplierFor(200, [{ minYuan: 10, rate: 0.9 }, { minYuan: 100, rate: 0.4 }]),
+    2.5,
+    "应当选到门槛最高的那一档",
+  );
+  pass("价格表解析", "缺分号、坏字面量、小数预设、乱序档位都对");
+} catch (error) { fail("价格表解析", error); }
+
+console.log("\n[CA] 换账号后计费倍率不能沿用上一个账号的");
+try {
+  const { apply } = await import("../lib/index.js");
+  const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const hooks = { billingRate: 6.67 };
+  const gateway = startFakeSub2Api(hooks);
+  const gatewayBase = await gateway.listen();
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  const stamp = `edges-billing-${process.pid}`;
+  apply(host.ctx, {
+    apiBase: gatewayBase,
+    payBase: "",
+    keyName: "dsh",
+    modelsCachePath: join(tmpdir(), `dsh-sub2api-${stamp}-models.json`),
+    panelPath: join(tmpdir(), `dsh-sub2api-${stamp}-panel.json`),
+  });
+  const harness = await startRouteHarness(host.registered.routes);
+  const post = async (path, body) => {
+    const response = await fetch(harness.base + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    const payload = await response.json();
+    if (payload.ok !== true) throw new Error(`${path}: ${payload.error ?? "failed"}`);
+    return payload.data;
+  };
+
+  try {
+    const first = await post("/api/sub2api/auth", { email: "rate-a@example.com", password: "secret-123" });
+    assert.equal(first.state.rateMultiplier, 6.67, "第一个账号的倍率");
+
+    await post("/api/sub2api/logout", {});
+    hooks.billingRate = 1;
+    const second = await post("/api/sub2api/auth", { email: "rate-b@example.com", password: "secret-123" });
+    assert.equal(second.state.rateMultiplier, 1, "第二个账号不能显示上一个账号的 6.67");
+  } finally {
+    await harness.close();
+    await gateway.close();
+  }
+  pass("倍率不串账号", "登录/登出/重建都会作废缓存");
+} catch (error) { fail("倍率不串账号", error); }
+
+console.log("\n[CB] 没有 agentDefaultModel 服务时，面板状态也要读出来");
+try {
+  const { apply } = await import("../lib/index.js");
+  const { writeFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const stamp = `edges-panel-${process.pid}`;
+  const panelPath = join(tmpdir(), `dsh-sub2api-${stamp}-panel.json`);
+  await writeFile(panelPath, JSON.stringify({ visible: ["only-this-one"], contextOverrides: { "picked": 4321 } }));
+
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  apply(host.ctx, { apiBase: "http://127.0.0.1:9", payBase: "", panelPath });
+  // The panel state used to be loaded only inside the agentDefaultModel step; the fake host
+  // has no such service, which is also true of a headless composition.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  // Read it back the way the panel does: `/status` publishes the sidecar state.
+  const { startRouteHarness } = await import("./fake-world.mjs");
+  const harness = await startRouteHarness(host.registered.routes);
+  try {
+    const response = await fetch(harness.base + "/api/sub2api/status");
+    const payload = await response.json();
+    assert.equal(payload.ok, true, JSON.stringify(payload));
+    assert.deepEqual(payload.data.panel.visible, ["only-this-one"], "保存过的白名单要生效");
+    assert.equal(payload.data.panel.contextOverrides.picked, 4321, "手填容量要生效");
+    assert.deepEqual(
+      Object.keys(payload.data.panel.measuredContexts ?? {}),
+      [],
+      "没有测量标记时不能凭空造一个",
+    );
+  } finally {
+    await harness.close();
+  }
+  pass("面板状态自加载", "白名单与手填容量在无该服务时也生效");
+} catch (error) { fail("面板状态自加载", error); }
+
+console.log("\n[CC] strictHost：Host 不是本机地址时拒绝");
+try {
+  const { apply } = await import("../lib/index.js");
+  const { startRouteHarness } = await import("./fake-world.mjs");
+  const { request } = await import("node:http");
+
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  apply(host.ctx, { apiBase: "http://127.0.0.1:9", payBase: "", strictHost: true });
+  const harness = await startRouteHarness(host.registered.routes);
+  const port = Number(new URL(harness.base).port);
+
+  const call = (hostHeader) => new Promise((resolve, reject) => {
+    const req = request({
+      host: "127.0.0.1",
+      port,
+      path: "/api/sub2api/status",
+      method: "GET",
+      headers: { host: hostHeader },
+    }, (res) => {
+      let text = "";
+      res.on("data", (chunk) => { text += chunk; });
+      res.on("end", () => resolve({ status: res.statusCode, text }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+  try {
+    // A rebound page sends its own name as Host; the socket still reaches loopback.
+    const forged = await call("rebind.test");
+    assert.equal(forged.status, 403, `跨站 Host 应当被拒，实际 ${forged.status}`);
+    assert.match(forged.text, /strictHost/, forged.text);
+
+    const own = await call(`127.0.0.1:${port}`);
+    assert.equal(own.status, 200, "本机 Host 应当放行");
+  } finally {
+    await harness.close();
+  }
+  pass("strictHost", "rebinding 的 Host 被拒，本机地址可用");
+} catch (error) { fail("strictHost", error); }
+
+console.log("\n[CD] 客户端的四个坑：过期提示、明文密钥、空选择、弹窗被拦");
+try {
+  const client = await import("node:fs/promises").then((fs) => fs.readFile(new URL("../lib/client.js", import.meta.url), "utf8"));
+
+  // The server computes `sessionExpired` and the panel has to say something about it;
+  // without this the user sees an empty balance on a login the gateway already rejected.
+  assert.match(client, /state\.sessionExpired === true/, "要读 sessionExpired 并给出重新登录入口");
+  assert.match(client, /重新登录/);
+
+  // The copy button must arm its hide timer *before* it touches the clipboard: in a
+  // non-secure context `navigator.clipboard` is undefined, and the old order left the
+  // plaintext key on screen until the tab closed.
+  const copyAt = client.indexOf("const copy = async () => {");
+  const timerAt = client.indexOf("hideTimer.current = setTimeout", copyAt);
+  const clipboardAt = client.indexOf("await navigator.clipboard.writeText", copyAt);
+  assert.ok(copyAt > 0 && timerAt > 0 && clipboardAt > 0, "拷贝逻辑要还在");
+  assert.ok(timerAt < clipboardAt, "自动隐藏必须排在写剪贴板之前");
+
+  // "Uncheck everything and save" used to send an empty list, which the store reads as
+  // "show everything" — the exact opposite.
+  const saveAt = client.indexOf("const save = async () => {", client.indexOf("function ModelsTab"));
+  assert.ok(saveAt > 0);
+  assert.ok(
+    client.indexOf("至少保留一个模型", saveAt) < client.indexOf("onSaveVisible(ids)", saveAt),
+    "空选择要在保存前被挡下",
+  );
+
+  // A blocked popup used to be reported as an opened payment page.
+  assert.match(client, /order\.opened === false/, "要区分订单已建但支付页没打开");
+  assert.match(client, /拦截/);
+  pass("客户端行为守门", "四项都有对应的代码路径");
+} catch (error) { fail("客户端行为守门", error); }
+
+console.log("\n[CE] 被白名单或健康检查过滤掉的模型，仍要能回答它的容量");
+try {
+  const { Sub2ApiAdapter } = await import("../lib/adapter.js");
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const catalog = new ModelCatalog({
+    api: {},
+    cachePath: () => join(tmpdir(), `dsh-sub2api-edges-resolve-${process.pid}.json`),
+    // The user has narrowed the picker to something else entirely.
+    visibleModels: () => ["some-other-model"],
+    // `resolveContext` reads the whole fallback chain, so every one of them has to be
+    // answerable — a partially stubbed catalog throws instead of resolving.
+    contextWindow: () => undefined,
+    defaultContextWindow: () => undefined,
+    reasoningModels: () => [],
+    defaultReasoningEffort: () => undefined,
+    apiKey: async () => undefined,
+    logger: { info() {}, warn() {} },
+  });
+  catalog.models = [{ id: "hidden-model", name: "hidden-model" }];
+  catalog.loaded = true;
+
+  const adapter = new Sub2ApiAdapter({
+    ctx: undefined,
+    catalog,
+    apiBase: () => "https://x",
+    apiKeyEnv: () => "K",
+    timeoutMs: () => 1000,
+    idleTimeoutMs: () => 1000,
+    logger: { info() {}, warn() {} },
+  });
+
+  assert.deepEqual(catalog.visible().map((m) => m.id), [], "前置条件：该模型确实被过滤掉了");
+  const resolved = await adapter.resolveModel("sub2api", "hidden-model");
+  assert.ok(
+    (resolved?.context?.contextWindow ?? 0) > 0,
+    `被隐藏的模型也要有容量，实际 ${JSON.stringify(resolved)}`,
+  );
+  pass("隐藏模型仍有元数据", `contextWindow=${resolved.context.contextWindow}`);
+} catch (error) { fail("隐藏模型仍有元数据", error); }
+
+// Unmount every host created above: the plugin's background sync holds a 5-minute interval,
+// which kept the process alive after the last assertion (a run that "passed" but never
+// exited).
+disposeFakeHosts();
 
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} 通过`);

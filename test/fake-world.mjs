@@ -187,7 +187,14 @@ export function startFakeSub2Api(hooks = {}) {
     if (path === "/v1/sub2api/billing" && req.method === "GET") {
       const key = keys.find((entry) => entry.key === token);
       if (!key) return sendJson(res, 401, { error: { message: "API_KEY_REQUIRED" } });
-      return sendJson(res, 200, { balance: user?.balance ?? 0, quota: 0, quota_used: 0 });
+      // The real gateway reports the key group's billing rate; a test that checks the
+      // panel does not keep showing a previous account's rate needs it to change.
+      return sendJson(res, 200, {
+        balance: user?.balance ?? 0,
+        quota: 0,
+        quota_used: 0,
+        ...(typeof hooks.billingRate === "number" ? { effective_rate_multiplier: hooks.billingRate } : {}),
+      });
     }
 
     if (path === "/v1/chat/completions" && req.method === "POST") {

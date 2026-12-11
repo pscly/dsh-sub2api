@@ -159,8 +159,9 @@ DSH 跑在 Docker、服务器或隧道后面时，面板会显示
 `~/.dsh/.credentials.yaml` 是全局的。键名如果固定，第二个 profile 会**穿上第一个 profile 的账号**
 （实测：从未登录过的 profile 返回 `loggedIn: true` 和别人的邮箱），在任一 profile 登出会杀掉其余。
 
-**做法**：会话记录与 API Key 引用都按 `profileContext.name` 隔离，并保留旧键的读迁移。
-详见第 1、2 条的语法。
+**做法**：会话记录与 API Key 引用都按 `profileContext.name` 隔离，并保留旧键的读迁移——
+但迁移要**认领**：第一条读到旧记录的 profile 把 `owner` 写进去，别的 profile 看到 owner 不是自己就不认，
+否则第二个 profile 也会穿上第一个的账号（我第一版就是这么错的，`[AM]` 现在卡这一点）。详见第 1、2 条的语法。
 
 ---
 
@@ -202,7 +203,7 @@ curl -s -b cookies.txt http://127.0.0.1:PORT/api/sub2api/status | jq .data.apiBa
 ## 改完自查
 
 ```sh
-npm test          # 75 项，含上面几条的守门测试
+npm test          # 含上面几条的守门测试
 ```
 
 三条结构性防线：

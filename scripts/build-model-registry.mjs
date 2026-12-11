@@ -95,6 +95,12 @@ if (onlyFlag !== -1) {
   rows = rows.filter(([id]) => keep.has(id));
   console.log(`trimmed to ${rows.length} ids for the ${wanted.length} models this gateway lists`);
 }
+// Counted *after* `--only` trims the table: the header used to print the totals from the
+// full registry (3,561 open rows) while the file shipped 30, so anyone reading the generated
+// file to judge its coverage was misled by its own front matter.
+const keptMeasured = rows.filter(([, facts]) => facts.source === "measured").length;
+const keptOpen = rows.length - keptMeasured;
+
 const entries = rows
   .map(([id, facts]) => {
     const parts = [`contextWindow: ${facts.contextWindow}`];
@@ -126,7 +132,9 @@ const file = `/**
  *   compact too late and the upstream answer with a 400, so measurements always
  *   replace it when one exists.
  *
- * ${fromMeasurement} measured, ${fromOpen} from the open registry.
+ * ${keptMeasured} measured, ${keptOpen} from the open registry (${rows.length} rows in this
+ * trimmed table; the full registry has ${fromOpen} open entries, of which the ids this gateway
+ * lists are kept).
  *
  * @type {Record<string, {contextWindow: number, maxTokens?: number, source: "measured"|"open"}>}
  */

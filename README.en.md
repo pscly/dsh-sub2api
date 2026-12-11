@@ -8,16 +8,14 @@ English | [中文](README.md)
 [![License](https://img.shields.io/npm/l/dsh-sub2api)](LICENSE)
 
 Connect a [sub2api](https://github.com/Wei-Shaw/sub2api) gateway to DeepSeek Harness (DSH).
-**Sign in once with an email and a password** — the API key, the model catalogue, the balance and
-the recharge flow all come up on their own. No pasting a key, no typing a base URL, no hand-written
-model list.
+Sign in once with an email and password, and the plugin provisions an API key, pulls the model
+catalogue, and wires up balance and recharge on its own without manual key pasting or config edits.
 
-**One plugin, two ways to use it.** By default it talks to the public gateway
-`https://sub.svpai.net` (run by the author — install and sign in, nothing to configure). Point
-"gateway address" at your own sub2api deployment instead and everything else behaves identically:
-sign-in/registration, automatic key provisioning, model sync, balance, recharge, redeem codes.
-If your deployment has no pay centre, leave the recharge address empty — everything else keeps
-working, the recharge entry just disappears.
+Out of the box it points at the public gateway `https://sub.svpai.net` (run by the author, ready
+after install with no setup). Change "gateway address" to your own sub2api deployment and the rest
+works the same way: sign-in and registration, automatic key provisioning, model sync, balance,
+recharge, and redeem codes. If your deployment has no pay centre, leave the recharge address empty;
+the recharge entry hides itself while everything else keeps working.
 
 ```sh
 dsh plugin --profile web add dsh-sub2api    # or: Plugins → Add plugin → search dsh-sub2api
@@ -25,9 +23,9 @@ dsh plugin --profile web add dsh-sub2api    # or: Plugins → Add plugin → sea
 
 | Requirement | Value |
 |---|---|
-| DSH | `>=0.2.1-rc.2 <0.3.0` — that is this package's `engines.dsh`, the only range the host enforces. 0.2.2-rc.1+ is recommended (see [Install](#install)). |
+| DSH | `>=0.2.1-rc.2 <0.3.0` (the package's `engines.dsh`, the only range the host enforces). 0.2.2-rc.1+ is recommended; see [Install](#install). |
 | Node | `>=24.9` |
-| Restart | Required after installing — the new bundle only joins the loader composition on boot. |
+| Restart | Required after installing, because the new bundle only joins the loader composition on boot. |
 
 > **The panel UI is Chinese only** for now. Command names, config keys and API paths are ASCII; the
 > screenshots below show the actual strings you will see.
@@ -37,17 +35,17 @@ dsh plugin --profile web add dsh-sub2api    # or: Plugins → Add plugin → sea
 ## Quick start
 
 1. Install and restart: `dsh plugin --profile web add dsh-sub2api`
-2. Open **Settings → dsh-sub2api**, enter an email and a password (an existing account signs in, a
-   new one registers itself — there is no separate signup form)
-3. Go back to a conversation, pick a model from the `sub2api` group, send a message
+2. Open **Settings → dsh-sub2api** and enter an email and password (existing accounts sign in, new
+   ones register automatically; there is no separate signup form)
+3. Return to a conversation, pick a model from the `sub2api` group, and send a message
 
-> **A new account on the public gateway starts at zero balance.** In that state `/v1/models` answers
-> `403 INSUFFICIENT_BALANCE` and chat requests are refused. The plugin therefore keeps one built-in
-> `deepseek-flash` in the picker, so it is never empty; once a top-up or a redeem code lands, the
-> real catalogue syncs by itself.
+> **A new account on the public gateway starts at zero balance.** While balance is zero,
+> `/v1/models` returns `403 INSUFFICIENT_BALANCE` and chat requests fail. To keep the picker from
+> appearing empty, the plugin includes a built-in `deepseek-flash` entry; once a top-up or redeem
+> code lands, the real catalogue syncs automatically.
 
-Installation details (npm, GitHub, Desktop, Docker) are in the next section. When something is
-wrong, the panel's diagnostics page and [Common errors](#common-errors) are the fastest paths.
+For npm, GitHub, Desktop, and Docker installation details, see [Install](#install) below. If
+something breaks, start with the panel's diagnostics page or [Common errors](#common-errors).
 
 <details>
 <summary><b>Contents</b></summary>
@@ -109,35 +107,35 @@ yourself:
 dsh plugin --profile <your profile> add dsh-sub2api
 ```
 
-Restart DSH Desktop afterwards — the bundle only joins the loader composition on boot.
+Restart DSH Desktop afterwards, since the bundle only joins the loader composition on boot.
 
-**There is exactly one compatibility judgement**: `engines.dsh` = `>=0.2.1-rc.2 <0.3.0`, and the
-host ignores `peerDependencies` once that field exists. 0.2.2-rc.1+ is what we actually recommend —
-the `@deepseek-ai/dsh-*` peers declare that floor, and on 0.2.1 the newer registration APIs may be
-missing (symptom: the panel works but the provider never registers, with `provider 注册失败` in the
-log).
+Compatibility is gated solely by `engines.dsh` (`>=0.2.1-rc.2 <0.3.0`); once that field is present,
+the host ignores `peerDependencies`. Use 0.2.2-rc.1+ in practice, since the `@deepseek-ai/dsh-*`
+peers declare that floor and 0.2.1 can lack newer registration APIs (in that case the panel loads,
+but the provider never registers and logs `provider 注册失败`).
 
-The marketplace one-click install requires three things, all satisfied: a single npm package name, a
-stable `latest` on the official registry, and a `dsh.bundle.patch` manifest in the package.
+One-click marketplace install requires a single npm package name, a stable `latest` tag on the
+official registry, and a `dsh.bundle.patch` manifest; this package satisfies all three.
 
 ---
 
 ## Built-in model and default model
 
-Two things happen automatically after install.
+Two things happen automatically after install:
 
-**1. DSH's default model points at this plugin.** Written into the profile (`agent-default-model`),
-so it survives restarts, and done **once** — if you later pick another provider, the plugin does not
-fight you for it. First choice is `sub2api/deepseek-flash`; when that gateway or group does not serve
-it, the plugin picks the first deepseek model in the catalogue, then the first available model, and
-logs the choice (`[sub2api] 已把 DSH 默认模型设为 …`). It never points DSH at a model that would 404.
+1. **DSH's default model switches to this plugin once.** The setting is written to the profile
+   (`agent-default-model`) so it survives restarts, and the plugin never overwrites it if you later
+   pick another provider. It prefers `sub2api/deepseek-flash`, falling back to the first deepseek
+   model in the catalogue and then the first available model, logging the choice
+   (`[sub2api] 已把 DSH 默认模型设为 …`). It never selects a model that would 404.
 
-**2. One `deepseek-flash` is always present.** A zero-balance account gets `403
-INSUFFICIENT_BALANCE` from `/v1/models`, which used to leave the picker completely empty — an install
-that looks broken. Now the list always holds at least one `deepseek-flash` (context 1,048,576,
-measured), and the real catalogue replaces it as soon as the upstream answers.
+2. **One `deepseek-flash` entry stays in the picker.** A zero-balance account gets `403
+   INSUFFICIENT_BALANCE` from `/v1/models`. Earlier versions left the picker completely empty in that
+   state, making a fresh install look broken. Now the plugin keeps a built-in `deepseek-flash`
+   (context 1,048,576, measured) in the list until the upstream returns the real catalogue.
 
-In the panel it carries a "built-in" tag so it is not mistaken for something the gateway advertised.
+In the panel, that entry carries a "built-in" tag to distinguish it from models advertised by the
+gateway.
 
 ## Balance badge in the composer
 
@@ -151,15 +149,14 @@ A small badge sits at the bottom-right of the composer (`conversation.input.righ
 ● ¥0.00  去充值      zero (red)
 ```
 
-- Hover shows the account, how many models are available, whether a top-up is pending, and what a
-  click will do
-- Normal balance: click refreshes it. **Zero balance: click opens the panel's recharge tab**, not the
-  payment page — a zero balance has two exits (pay, or redeem a code), and picking the paid one for
-  you is the wrong default
-- Rendered **only while the current conversation uses a `sub2api` model**; switching provider or
-  being signed out means no badge, no placeholder, no polling
-- Shares one status snapshot and one 45-second poll with the settings panel, so nothing is requested
-  twice
+- Hover shows the account, available model count, whether a top-up is pending, and what clicking will
+  do
+- Normal balance: clicking refreshes the balance. **Zero balance: clicking opens the panel's recharge
+  tab** so you can either pay or redeem a code; jumping straight to checkout would assume payment
+- Shown **only while the current conversation uses a `sub2api` model**. Switching providers or
+  signing out removes the badge (leaving no placeholder) and stops polling
+- Shares one status snapshot and one 45-second poll with the settings panel, avoiding duplicate
+  requests
 
 ## Panel
 
@@ -172,27 +169,27 @@ five tabs (arrow keys move between them):
 | Models | Search, catalogue sync, per-model visibility, inline context-window editing, unroutable-model warnings with a re-check |
 | Recharge (shows "redeem code" only when there is no pay centre) | The pay centre's preset amounts (default `10 / 20 / 50 / 100 / 200`, plus a custom field), estimated credit, checkout with an order countdown, redeem codes |
 | Key and account | Masked key with copy and safe rotation, today/total usage, subscription progress, gateway info, sign-out |
-| Feedback | Composes a message — version, gateway, account, model count, self-check summary — for the maintainer, without the key |
+| Feedback | Composes a message for the maintainer with version, gateway, account, model count, and self-check summary (never the key) |
 | Diagnostics | One pass over login, token, key, profile, balance, key group and catalogue, plus the ending of the last 8 streamed requests |
 
-Every action reports back: copy, refresh, save selection, redeem and key rotation each raise a toast,
-and each button owns its own busy state instead of greying out the whole page.
+Copy, refresh, save selection, redeem, and key rotation each show a toast, and each button tracks its
+own busy state so the rest of the page stays usable.
 
 ### Account
 
-Email, balance, today/total usage, and subscription progress (daily/weekly/monthly). Concurrency is
-not shown (the site hides it from users too). Signed out, this is a login form: one email, one
-password, one button.
+Shows email, balance, today/total usage, and subscription progress (daily, weekly, and monthly).
+Concurrency is omitted because the site hides it from users as well. When signed out, the card
+becomes an email-and-password sign-in form.
 
-**One form, two outcomes**: it tries login first and only falls through to registration on a
-credential rejection. A new address registers; a known address with the right password logs in; a
-known address with the wrong password says so and **never creates a second account**.
+Submitting the form tries login first and falls through to registration only if credentials are
+rejected. A new address registers, a known address with the right password signs in, and a known
+address with the wrong password reports the error and **never creates a second account**.
 
 ### API key
 
-The key is masked; "copy" fetches the plaintext once and hides it again after 8 seconds. It is named
-`dsh`. "Rebuild" asks for confirmation and creates the replacement **before** deleting the old key —
-it rotates rather than accumulates, and it only deletes keys this plugin created.
+The key (named `dsh`) is masked; "copy" fetches the plaintext once and hides it again after 8
+seconds. "Rebuild" asks for confirmation, creates the replacement **before** deleting the old one so
+keys do not accumulate, and only deletes keys created by this plugin.
 
 ### Balance and recharge
 
@@ -206,10 +203,10 @@ the cent:
 | ¥100 | ¥240.00 | at the threshold, 2.4× (`rate 0.4166667`) |
 | ¥200 | ¥480.00 | same |
 
-Preset buttons and the custom amount use the same arithmetic. **The numbers come from the pay
-centre's own price table** (read once when the tab opens, cached for an hour); the configured
-`rechargeTiers` are the fallback, and in that case the estimate is labelled "按插件配置估算" instead of
-being passed off as live.
+Preset buttons and the custom amount use the same arithmetic. **Rates come from the pay centre's own
+price table** (fetched when the tab opens and cached for an hour). If that fetch is unavailable, the
+panel falls back to the configured `rechargeTiers` and labels the estimate "按插件配置估算" so it
+is clear the numbers are not live.
 
 "Go to checkout" opens the pay page in a new tab (following the current light/dark theme); after
 payment the panel polls the order status and refreshes the balance, showing the order number and the
@@ -226,21 +223,21 @@ empty `payBase` hides online payment and keeps the code entry.
 
 ### Diagnostics
 
-Seven checks in one pass — login, access token, API key, account profile, balance, key group, model
-catalogue — with the failing one naming its own reason instead of leaving you to guess between
-sections. It also lists the ending of the last 8 streamed requests (see below).
+Runs seven checks in one pass (login, access token, API key, account profile, balance, key group,
+and model catalogue), reporting the specific failure reason on whichever step broke. Below the
+checks, it lists the outcome of the last 8 streamed requests (see below).
 
 ---
 
 ## Reasoning levels
 
-The host only offers a thinking control for effort ids the adapter **declares** — no declaration, no
-control. This plugin declares `reasoning_effort` for:
+The host only renders a thinking control for effort ids the adapter **declares**. This plugin
+declares `reasoning_effort` for:
 
 | Family | Levels |
 |---|---|
 | `deepseek-v4*`, `deepseek-flash`, `deepseek-reasoner`, `deepseek-r1`, `gpt-5*`, `o3*`, `o4*` | four: 极低 / 低 / 中 / 高 |
-| `gpt-6.1-*`, `gpt-6.2-*` | five: 低 / 中 / 高 / 很高 / 最高 — these two families **reject** `minimal` and answer nothing when it is sent, so it is not offered |
+| `gpt-6.1-*`, `gpt-6.2-*` | five: 低 / 中 / 高 / 很高 / 最高 (`minimal` is omitted because these two families **reject** it and return nothing) |
 | other `gpt-6*` | four, as the first row |
 
 Everything else gets no levels by default: there is no evidence the upstream understands the field
@@ -290,7 +287,7 @@ This plugin handles your email password, so the boundary is written down: the fu
 | API key | credential reference `SUB2API_API_KEY_<PROFILE>` | 0600 |
 | Catalogue cache | `$DSH_HOME/sub2api-models.json` (shared across profiles) | 0600 |
 | Panel state (allowlist + per-model windows) | `$DSH_HOME/sub2api-panel-<profile>.json` | 0600 |
-| Password | **not stored** — used for the sign-in request and dropped | — |
+| Password | **not stored** (used for the sign-in request, then dropped) | — |
 
 Sessions and keys are scoped per profile: a second profile on the same `$DSH_HOME` does not inherit
 the first one's account. (A pre-scoping global record is claimed by exactly one profile; the rest stay
@@ -301,10 +298,10 @@ signed out.)
 - **The password never goes out in the clear**: a non-HTTPS, non-local base is refused outright with
   `insecure_transport` before any request is made
 - **Everything is masked when displayed**: logs, status routes and the panel never show a full key;
-  error bodies are unwrapped into sentences instead of `[object Object]`
+  error bodies are unwrapped into sentences so the UI never displays `[object Object]`
 - **The default gateway is the public one** `https://sub.svpai.net` (author-run). Point the setting at
   your own sub2api and nothing else changes
-- **No telemetry** — data goes only to the gateway you configure and, optionally, the pay centre
+- **No telemetry**: traffic goes only to the configured gateway and, if enabled, the pay centre
 - Payment links carry a token generated when you press checkout; it is neither stored nor logged
 
 **Route exposure**
@@ -312,7 +309,7 @@ signed out.)
 `/api/sub2api/*` accepts loopback or same-origin requests only, rejects anything a browser marks
 `Sec-Fetch-Site: cross-site` with 403, and requires `Content-Type: application/json` for writes (a
 same-origin form-style request passes the origin check and is then refused with 415). These routes
-carry **no DSH permission check** — the host offers none — so do not expose the DSH port directly to
+carry **no DSH permission check** (the host provides none), so do not expose the DSH port directly to
 the internet.
 
 To keep a browser from reaching them through DNS rebinding, turn on `strictHost` (default off, see
@@ -327,9 +324,9 @@ The bundle this plugin installs **already sets `keyGroup` to the public gateway'
 the account's key sits in that group, and if not, creates one there, switches to it, and keeps the old
 key (it never deletes a secret someone else may be using).
 
-A self-hosted gateway without that group name is not a problem — the plugin falls back to picking by
-platform (the OpenAI-compatible group, else a non-exclusive one) and keeps working. To choose your
-own group, override the line:
+If a self-hosted gateway does not have that group name, the plugin falls back to matching by platform
+(the OpenAI-compatible group first, then any non-exclusive group). To choose a specific group,
+override the config line:
 
 ```yaml
 - id: llm-sub2api
@@ -341,14 +338,14 @@ own group, override the line:
 Either form works: the site shows names, the API takes ids, and translating between them is one more
 place to get it wrong.
 
-> **A group is a model list, not a promise.** On 2026-12-07 this gateway's `-用户-` advertised 134
-> models and could route none of them (its `model_allowlist` was not enabled yet, so the list was
-> stale). After the operator fixed it, it advertises 31, of which 20 answer 200; the rest are
-> configuration problems (ambiguous mapping inside a composite group, a plan limit, a retired model)
-> plus five image models that do not answer chat by design.
+> **Group membership does not guarantee routability.** On 2026-12-07 this gateway's `-用户-`
+> advertised 134 models and could route none of them because its `model_allowlist` was not enabled
+> yet, leaving a stale list. After the operator fixed it, the group advertised 31 models, 20 of
+> which answered 200; the rest hit configuration issues (ambiguous mapping inside a composite group,
+> a plan limit, or a retired model) plus five image models that do not answer chat by design.
 >
-> So after switching groups, run the panel's re-check: it sends one single-token request per model,
-> hides the unroutable ones from the picker and says why in the panel.
+> After switching groups, run the panel's re-check. It sends one single-token request per model,
+> hides unroutable models from the picker, and records the failure reason in the panel.
 
 ## Configuration
 
@@ -388,7 +385,7 @@ The plugin row lives in `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
 | `announceToAgent` | true | Inject the plugin description into the agent |
 | `feedbackEmail` | `pscly@outlook.com` | Where the Feedback tab sends |
 | `strictHost` | false | Accept only requests whose `Host` is loopback or the bind address (DNS-rebinding fence). Must stay `false` when DSH is reached through a domain |
-| `panelPath` / `selectionPath` | per profile | Advanced: state file paths. YAML only — they are not in the settings schema |
+| `panelPath` / `selectionPath` | per profile | Advanced: state file paths. YAML only; not exposed in the settings schema |
 
 ---
 
@@ -396,16 +393,15 @@ The plugin row lives in `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
 
 ### 1. Key group
 
-Covered above: the shipped default is the aggregate group, self-hosted gateways fall back by
-platform, and the key is created there rather than reused from somewhere it cannot work.
+Covered above: the shipped default uses the aggregate group, self-hosted gateways fall back by
+platform, and the plugin creates a key in that group when the existing one cannot reach it.
 
 ### 2. Zero balance means no catalogue, and it syncs by itself
 
-The gateway gates `/v1/models` on balance: a fresh account gets `403 INSUFFICIENT_BALANCE`. That is
-why the picker has a built-in model, and why a top-up triggers a sync: the panel notices the balance
-going from zero to positive, refetches the catalogue and publishes the update, so the open picker
-fills without a reload. **No manual refresh after a top-up**: the panel reads status every 45
-seconds, and a failed sync backs off for two minutes instead of hammering an empty group.
+The gateway gates `/v1/models` on balance, returning `403 INSUFFICIENT_BALANCE` for a fresh account
+(which is why the picker keeps a built-in model). Because the panel polls status every 45 seconds, it
+detects when the balance turns positive, refetches the catalogue, and updates the open picker with no
+manual refresh or reload. A failed sync backs off for two minutes to avoid hammering an empty group.
 
 ### 3. Context windows
 
@@ -417,15 +413,14 @@ Cannot switch to sub2api/...: no context capacity; configure contextWindow on th
 
 Most upstreams return no `context_length` at all, so the plugin falls back through measured values and
 a default. The full order, the confidence of each step and the panel labels are in
-[Where context windows come from](#where-context-windows-come-from). The one-line version:
-**over-claiming makes the upstream answer 400, under-claiming compacts early** — when unsure, let the
-panel measure it.
+[Where context windows come from](#where-context-windows-come-from). **Over-claiming makes the
+upstream answer 400; under-claiming compacts early.** When unsure, let the panel measure the model.
 
 ## Where context windows come from
 
 > The 24 measured values and the method live in [docs/context-windows.md](docs/context-windows.md)
-> (Chinese). A static `docs/context-windows.html` also exists; download it to open locally — GitHub
-> shows its source instead.
+> (Chinese). A static `docs/context-windows.html` also exists; download it to open locally, because
+> GitHub displays the HTML source.
 
 `/v1/models` returns model ids and **no capacity field at all** (all 46 models in the 2026-11-20
 probe). So the plugin has to know these numbers itself; otherwise every model shows up as the
@@ -438,17 +433,17 @@ Resolution order, and what the panel shows for each:
 |---|---|---|---|
 | 1 | `contextWindow` config | 设置 | Forced globally |
 | 2 | Typed into the panel | 手填 | Per model |
-| 2 | Measured from the panel's button | 实测 | Per model, but evidence rather than a claim |
+| 2 | Measured from the panel's button | 实测 | Per model, verified by probing |
 | 3 | Declared by `/v1/models` | 上游 | Believed when present |
 | 4 | **Measured table** `lib/model-registry.js` | 实测 | Probed on this gateway |
 | 4 | Open registry (LiteLLM) | 参考 | A hint only: it over- and under-claimed here |
 | 5 | `defaultContextWindow` (128000) | 默认 | Nothing else knew |
 
-The measured table is probed, not copied: send a prompt larger than the window, and the server
-refuses before generating while naming the limit. Models that only say "your input exceeds the
-context window" are narrowed by bisection between the largest accepted and smallest rejected size —
-so the reported number never over-claims. The script is `scripts/build-model-registry.mjs`; rejected
-requests are not billed.
+The measured table comes from live probing: sending an oversized prompt makes the server refuse
+before generating and report its exact limit. For models that only reply "your input exceeds the
+context window", the probe bisects between the largest accepted and smallest rejected prompt so the
+recorded size never over-claims. The table is built by `scripts/build-model-registry.mjs`, and
+rejected requests are not billed.
 
 Frequently asked values (the full 24 are in [docs/context-windows.md](docs/context-windows.md)):
 
@@ -463,10 +458,10 @@ Frequently asked values (the full 24 are in [docs/context-windows.md](docs/conte
 | `muse-image` / `muse-spark` | 2,097,152 |
 | `muse-video` | 262,144 |
 
-**Self-hosting caveat**: these numbers were probed on this gateway. Point the plugin at another
-sub2api and the same model id may sit behind a smaller upstream, so the panel downgrades these values
-to 参考 rather than 实测 — better to under-report than to hit a 400 mid-conversation. For accuracy,
-press "measure" once on your own gateway.
+**Self-hosting caveat**: these measurements come from the default gateway. On another sub2api
+deployment, the same model id may route to a smaller upstream, so the panel downgrades built-in
+entries to 参考 instead of trusting them as 实测 (under-reporting avoids mid-conversation 400
+errors). Press "measure" once on your own gateway for exact numbers.
 
 A model labelled 默认 in the panel simply was not measured (its upstream was unavailable); the panel
 lists those, and the number on the right can be edited.
@@ -492,14 +487,14 @@ npm test && npm publish
 
 ## Unavailable models stay out of the picker
 
-A catalogue entry is not a promise: a group lists models that no configured account can serve, and the
-failure only shows when you press send. "Refresh models" therefore also sends one single-token request
-per model; the ones that cannot be routed (404 / 502) leave the conversation picker but stay listed in
-the panel with a reason — a shorter list that can be explained, rather than models silently vanishing.
+A group's catalogue can include models that no configured account can actually serve, which otherwise
+fails only when you send a message. "Refresh models" therefore probes each model with a single-token
+request. Unroutable models (404 or 502) are removed from the conversation picker but stay visible in
+the panel alongside their failure reason, so nothing disappears without explanation.
 
-- A sweep costs a few dozen tokens; the panel can re-run it on demand
-- **A timeout is not unavailability**: image and video models never answer a chat request, and hiding
-  a working model is worse than keeping it
+- A sweep costs a few dozen tokens and can be re-run from the panel on demand
+- **Timeouts stay visible**: image and video models never answer a chat probe, and keeping an
+  uncertain model is safer than hiding a working one
 
 ## Automatic retry
 
@@ -513,8 +508,8 @@ Before the first token, these failures are retried automatically:
 | Empty response | 200 with no content | ✅ |
 | Business error | 401/403, insufficient balance, context overflow | ❌ returned immediately |
 
-Once content has been emitted, **nothing is retried** — otherwise half an answer would be stitched
-onto a second copy.
+Once content starts streaming, **nothing is retried**, since retrying mid-stream would stitch a
+second answer onto a partial first one.
 
 ```yaml
 - id: llm-sub2api
@@ -543,11 +538,10 @@ Inside Docker, bind DSH to the container's interface, or port mapping forwards i
 dsh web --host <container IP> --port 3080 --trusted-host <host address:port>
 ```
 
-**Before exposing it to the internet**: these routes have no host-level authorization; put your own
-authenticated reverse proxy in front. Turning on `strictHost` (see [Configuration](#configuration)) is
-also worth it — it refuses any request whose `Host` is neither loopback nor DSH's bind address, which
-is what blocks DNS rebinding. The cost is that domain access must then reach DSH as loopback or as the
-bind address.
+**Before exposing DSH to the internet**: put an authenticated reverse proxy in front, because these
+routes have no host-level authorization. Enabling `strictHost` (see [Configuration](#configuration))
+blocks DNS rebinding by rejecting any request whose `Host` is neither loopback nor DSH's bind
+address; when enabled, domain traffic must reach DSH via loopback or the bind address.
 
 ## Recent changes
 
@@ -572,17 +566,18 @@ reproduced on a real gateway and host:
 
 ## Running your own gateway?
 
-Then you decide whether a new signup gets any credit. The plugin never grants credit, but both routes
-work — a promo code (bounded) or a signup grant (unbounded). How, how to cap the spend, and which
-order to do them in is in [docs/signup-credit.md](docs/signup-credit.md) (Chinese).
+On a self-hosted gateway, you decide whether new signups receive starting credit. The plugin never
+grants credit itself, though both gateway options work: a bounded promo code or an unbounded signup
+grant. Setup steps, spend caps, and recommended order are documented in
+[docs/signup-credit.md](docs/signup-credit.md) (Chinese).
 
 ## Before changing this plugin
 
-The host has a handful of hard constraints that fail loudly rather than degrade — the grammar of a
-credential key, which methods the credential provider actually has, compatibility being decided by
-`engines.dsh` alone, binding a concrete address inside Docker. Each one was learned by hitting it, and
-both the rule and the error it produced are recorded in
-[docs/host-constraints.md](docs/host-constraints.md) (Chinese).
+The DSH host enforces several strict constraints that fail immediately: credential key syntax, which
+methods the credential provider actually exposes, `engines.dsh` acting as the sole compatibility gate,
+and binding a concrete interface address inside Docker. Each constraint was discovered by hitting it
+in practice, and [docs/host-constraints.md](docs/host-constraints.md) (Chinese) records both the rule
+and the exact error it produced.
 
 ## Common errors
 
@@ -591,7 +586,7 @@ case the code currently handles: what you used to see on the left, what you see 
 
 | Gateway text | Now shown | What to do |
 |---|---|---|
-| `API key is required in Authorization header` | **还没有登录 dsh-sub2api** (not signed in) | Sign in under Settings → dsh-sub2api — the request is never sent |
+| `API key is required in Authorization header` | **还没有登录 dsh-sub2api** (not signed in) | Sign in under Settings → dsh-sub2api (the request is never sent) |
 | `INSUFFICIENT_BALANCE` (balance is zero) | **账户余额不足，无法调用模型** | Press recharge in the panel; it recovers on arrival |
 | `INSUFFICIENT_BALANCE` (balance remains) | **额度不够这次请求** | The gateway reserves an estimate per in-flight request: wait a minute, or pick a cheaper model |
 | `GROUP_DELETED` | **密钥所属的分组已被站点删除** | Press rebuild in the panel |
@@ -604,15 +599,16 @@ case the code currently handles: what you used to see on the left, what you see 
 | `acp-proxy failure: connect-timeout` (502) | **上游代理连不上它的目标** | Internal network / VPN problem, not the plugin |
 | `<html>…502 Bad Gateway…openresty</html>` | **网关返回 502，后端当时不可用** | Check `docker logs sub2api` |
 
-Retry rule: **only before the first token** (connection drops, 5xx, 429, empty responses — default 2
-attempts); business errors (401, insufficient balance, context overflow) return immediately, because
-asking again cannot change the answer. An answer already on screen is never re-sent.
+Retry rule: retries run **only before the first token** (up to 2 attempts by default for connection
+drops, 5xx, 429, and empty responses), so partial output on screen is never re-sent. Business errors
+(401, insufficient balance, context overflow) return immediately because retrying cannot change the
+outcome.
 
 ### 没有可用模型 (no models available)
 
-You are signed in but the catalogue is empty. Usually the **balance is zero**: the gateway answers
-`/v1/models` with `INSUFFICIENT_BALANCE`. A top-up triggers a re-sync automatically — no reinstall, no
-restart. The built-in `deepseek-flash` means the picker is never empty in the meantime.
+You are signed in, but the catalogue is empty. Usually the **balance is zero**, causing `/v1/models`
+to return `INSUFFICIENT_BALANCE`. Topping up triggers an automatic re-sync without reinstalling or
+restarting, and the built-in `deepseek-flash` keeps the picker populated in the meantime.
 
 ### "HTTP 404: the response is not JSON" on the settings page
 
@@ -630,13 +626,15 @@ The startup log line `[sub2api] 面板路由已注册：N 条（vX.Y.Z）` means
 
 ### `fetch failed` / connection dropped
 
-A **transport** failure, not a business error: TCP/TLS never came up, or was cut afterwards.
+This is a **transport** failure: the TCP/TLS connection either failed to establish or dropped
+mid-flight.
 
-1. A one-off is usually swallowed by the retry and never reaches you.
-2. A very long context can take tens of seconds to first token; past Node's built-in 300-second
-   response-header timeout it surfaces as `fetch failed` — raise `streamIdleTimeoutMs`.
-3. If the gateway has no record of the request, the problem is on the path (DNS/CDN/proxy), not in the
-   gateway.
+1. One-off drops are usually absorbed by automatic retry before you see them.
+2. Very long contexts can take tens of seconds before the first token; once a request exceeds Node's
+   built-in 300-second response-header timeout, it fails with `fetch failed`. Raise
+   `streamIdleTimeoutMs` to allow longer waits.
+3. If the gateway has no record of the request, inspect the network path (DNS, CDN, or proxy) rather
+   than the gateway itself.
 
 ### A model shows 128k but should be larger
 
@@ -656,11 +654,12 @@ recent streams):
 14:23:02 gpt-6.2-sol · 30.1s · 118 chunks · interrupted · HTTP 503 · SERVER
 ```
 
-- **finished normally** (正常结束) — the model stopped on its own; not a fault. Rephrase or switch model
-- **interrupted** (中途中断) — the upstream dropped; quote that line's status and error code
-- **aborted** (被取消) — your side closed the connection (proxy/network), or you stopped it
-- **failed before the first chunk** (未出字即失败) — nothing was emitted; usually auth or quota
-- **retried** (已重试) — a retryable failure was attempted again
+- **finished normally** (正常结束): the model stopped on its own; rephrase or switch models
+- **interrupted** (中途中断): the upstream dropped; quote that line's status and error code when
+  reporting
+- **aborted** (被取消): the client side (proxy, network, or cancel action) closed the connection
+- **failed before the first chunk** (未出字即失败): nothing was emitted, usually due to auth or quota
+- **retried** (已重试): a retryable failure was attempted again
 
 The record is **memory only**, cleared on restart, and contains no conversation content.
 
@@ -672,8 +671,8 @@ The record is **memory only**, cleared on restart, and contains no conversation 
 
 Settings → dsh-sub2api → **Feedback** (反馈). Fill the box and press "open mail client".
 
-- **A useful report earns a ¥20 credit bonus**: errors, models that cannot be used, pricing you cannot
-  follow, feature requests — all count
+- **Useful reports earn a ¥20 credit bonus**, covering errors, unusable models, confusing pricing,
+  and feature requests
 - One click attaches the context: plugin version, gateway, account, model count, self-check summary
 - **No API key and no conversation content** are included
 - Without a mail client, "copy contents" and send it to `pscly@outlook.com`

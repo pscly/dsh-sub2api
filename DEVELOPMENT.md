@@ -53,11 +53,18 @@ dsh plugin --profile <你的profile> add $PWD
 npm version patch        # 只递增 patch（用户约定）
 npm run check:all
 npm publish --ignore-scripts
-git push --tags
+git push && git push --tags
+gh release create v<版本> --title "v<版本> — <一句话>" --notes-file <从 CHANGELOG 摘出来的那一节>
 ```
 
 > 发布前先 `curl https://registry.npmjs.org/dsh-sub2api/latest` 看一眼当前 latest，
 > 避免和别的会话撞版本号——这事真发生过。
+>
+> 顺带记一笔：`npm publish` 之后 registry 上的 `latest` 可能几分钟才更新，`npm view` 会先空一阵，
+> 别急着以为失败又发一次。
+>
+> GitHub Release 不是必须的，但仓库里已经有（v0.14.0），而 0.15/0.16 的十几个 tag 都没有——
+> 要么补上要么别开这个头，别只做一半。
 
 ## 测试布局
 

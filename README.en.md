@@ -175,6 +175,10 @@ five tabs (arrow keys move between them):
 Copy, refresh, save selection, redeem, and key rotation each show a toast, and each button tracks its
 own busy state so the rest of the page stays usable.
 
+Dark mode uses the same hierarchy with a different token set, not a second design:
+
+![The same panel in dark mode](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel-dark.png)
+
 ### Account
 
 Shows email, balance, today/total usage, and subscription progress (daily, weekly, and monthly).

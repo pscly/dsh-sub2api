@@ -138,6 +138,10 @@ dsh plugin --profile <你的 profile> add dsh-sub2api
 
 复制、刷新、保存选择、兑换、重建密钥都会在右上角弹一条提示；每个按钮只管自己的忙碌状态，不会因为别处刷新就整页变灰。
 
+暗色主题是同一套层级，只换令牌——不是另做一套配色：
+
+![暗色主题下的同一个面板](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel-dark.png)
+
 ### 账户
 
 这里展示邮箱、余额、今日/累计用量和日/周/月订阅进度条；并发数不展示（站点侧本身也已对用户隐藏）。未登录时会显示登录表单，填邮箱和密码点「继续」即可。

@@ -578,6 +578,9 @@ try {
   assert.equal(state.loggedIn, false);
   assert.equal(state.hasKey, false);
   assert.equal(credentials._refs.get("SUB2API_API_KEY"), undefined, "凭据应当被清除");
+  // 0.16.71: a signed-out profile must not advertise a model the gateway will refuse.
+  assert.deepEqual(state.models.models, [], "登出后选择器里不该还有内置模型");
+  assert.deepEqual(state.models.all, [], "完整目录同样为空");
   pass("登出清理完整");
 } catch (error) {
   fail("登出", error);

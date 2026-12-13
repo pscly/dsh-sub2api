@@ -491,6 +491,39 @@ try {
   fail("默认模型切换", error);
 }
 
+console.log("\n[N3] 忘记密码给出可点的出口");
+try {
+  const { startRouteHarness } = await import("./fake-world.mjs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const run = async (config) => {
+    const host = createFakeHost();
+    host.services.set("credentials", createFakeCredentials());
+    apply(host.ctx, {
+      apiBase: "https://relay.example.com/",
+      payBase: "",
+      modelsCachePath: join(tmpdir(), `dsh-sub2api-n3-${process.pid}-models.json`),
+      panelPath: join(tmpdir(), `dsh-sub2api-n3-${process.pid}-panel.json`),
+      ...config,
+    });
+    const harness = await startRouteHarness(host.registered.routes);
+    const response = await fetch(`${harness.base}/api/sub2api/status`);
+    const payload = await response.json();
+    await harness.close();
+    return payload.data;
+  };
+
+  const plain = await run({});
+  assert.equal(plain.resetPasswordUrl, "https://relay.example.com/reset", "默认指向站点的 /reset");
+  assert.ok(!plain.resetPasswordUrl.endsWith("//reset"), "apiBase 的尾斜杠不能拼出双斜杠");
+
+  const custom = await run({ resetPasswordUrl: "https://relay.example.com/find-password" });
+  assert.equal(custom.resetPasswordUrl, "https://relay.example.com/find-password", "配置优先");
+  pass("忘记密码有出口", "默认 /reset，尾斜杠不重复，可用 resetPasswordUrl 覆盖");
+} catch (error) {
+  fail("忘记密码有出口", error);
+}
+
 console.log("\n[N2] 注册必须显式确认，用户名也能登录");
 try {
   const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
@@ -3010,6 +3043,131 @@ try {
   assert.deepEqual(reset.catalogue(), [], "reset() 之后同样为空");
   pass("内置模型跟随登录态", "未知→保留，登出→移除，登录→保留");
 } catch (error) { fail("内置模型跟随登录态", error); }
+
+console.log("\n[CJ] 找回密码：面板内走完两步，不把用户赶去站点");
+try {
+  const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const gateway = startFakeSub2Api({});
+  const gatewayBase = await gateway.listen();
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  const stamp = `edges-pw-${process.pid}`;
+  apply(host.ctx, {
+    apiBase: gatewayBase,
+    payBase: "",
+    modelsCachePath: join(tmpdir(), `dsh-sub2api-${stamp}-models.json`),
+    panelPath: join(tmpdir(), `dsh-sub2api-${stamp}-panel.json`),
+  });
+  const harness = await startRouteHarness(host.registered.routes);
+  const post = async (path, body) => {
+    const response = await fetch(harness.base + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    const payload = await response.json();
+    return { status: response.status, payload };
+  };
+
+  try {
+    // 先注册一个账号，才有东西可重置
+    await post("/api/sub2api/auth", { email: "reset@example.com", password: "old-secret", allowRegister: true });
+
+    // 站点开关
+    let policy = await (await fetch(harness.base + "/api/sub2api/password/policy")).json();
+    assert.equal(policy.data.passwordReset, true, "站点开启了重置就要报 true");
+    assert.equal(policy.data.probed, true, "读到了就要说读到了");
+    assert.ok(policy.data.resetPasswordUrl.endsWith("/reset"), "仍然给出站点自己的入口");
+
+    // 第一步：发链接。地址不存在也返回同一句话（不泄露账号是否存在）
+    const known = await post("/api/sub2api/password/forgot", { email: "reset@example.com" });
+    const unknown = await post("/api/sub2api/password/forgot", { email: "nobody@example.com" });
+    assert.equal(known.status, 200, JSON.stringify(known.payload));
+    assert.equal(unknown.status, 200, "不存在的地址也要 200");
+    assert.equal(known.payload.data.message, unknown.payload.data.message, "两句话必须一样，否则就是账号探测接口");
+
+    // 第二步：错误 token 要给出可照做的提示
+    const bad = await post("/api/sub2api/password/reset", {
+      email: "reset@example.com", token: "wrong-token", newPassword: "brand-new-1",
+    });
+    assert.equal(bad.status, 400, JSON.stringify(bad.payload));
+    assert.match(String(bad.payload.error), /重置码无效|已过期/, String(bad.payload.error));
+
+    // 短密码在本地就被挡下，不浪费一次往返
+    const short = await post("/api/sub2api/password/reset", {
+      email: "reset@example.com", token: "x", newPassword: "123",
+    });
+    assert.equal(short.status, 400);
+    assert.match(String(short.payload.error), /至少 6 位/, String(short.payload.error));
+
+    // 正确 token：重置成功，并且新密码真的能登录
+    const token = gateway.resetTokens?.get?.("reset@example.com");
+    assert.ok(typeof token === "string" && token !== "", "假网关应当发过 token");
+    const done = await post("/api/sub2api/password/reset", {
+      email: "reset@example.com", token, newPassword: "brand-new-1",
+    });
+    assert.equal(done.status, 200, JSON.stringify(done.payload));
+    const relogin = await post("/api/sub2api/auth", { email: "reset@example.com", password: "brand-new-1" });
+    assert.equal(relogin.status, 200, "重置后的新密码必须能登录");
+    assert.equal(relogin.payload.data?.mode, "login");
+  } finally {
+    await harness.close();
+    await gateway.close();
+  }
+  pass("找回密码全链路", "策略 → 发链接（不泄露账号）→ 错码提示 → 短密码本地拦 → 新密码可登录");
+} catch (error) { fail("找回密码全链路", error); }
+
+console.log("\n[CK] 站点关掉重置时，面板要说清楚而不是让人等邮件");
+try {
+  const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const gateway = startFakeSub2Api({ passwordResetEnabled: false });
+  const gatewayBase = await gateway.listen();
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  const stamp = `edges-pw2-${process.pid}`;
+  apply(host.ctx, {
+    apiBase: gatewayBase,
+    payBase: "",
+    modelsCachePath: join(tmpdir(), `dsh-sub2api-${stamp}-models.json`),
+    panelPath: join(tmpdir(), `dsh-sub2api-${stamp}-panel.json`),
+  });
+  const harness = await startRouteHarness(host.registered.routes);
+  try {
+    const policy = await (await fetch(harness.base + "/api/sub2api/password/policy")).json();
+    assert.equal(policy.data.passwordReset, false, "关闭时要报 false，面板才能改口");
+    // 仍然给出站点入口：开关可能在站点侧开着而 API 侧关着
+    assert.ok(policy.data.resetPasswordUrl.endsWith("/reset"));
+  } finally {
+    await harness.close();
+    await gateway.close();
+  }
+  pass("重置开关可见", "关掉时面板能给出「去站点」而不是空等邮件");
+} catch (error) { fail("重置开关可见", error); }
+
+console.log("\n[CL] 整条链接粘进来也能用");
+try {
+  const { confirmPasswordReset } = await import("../lib/sub2api/password.js");
+  let seen;
+  const api = {
+    resetPassword: async (input) => { seen = input; return { message: "ok" }; },
+  };
+  await confirmPasswordReset({
+    api,
+    email: "a@b.c",
+    token: "https://sub.example.com/reset-password?token=tok-abc123&lang=zh",
+    newPassword: "secret-1",
+  });
+  assert.equal(seen.token, "tok-abc123", `应当从链接里取出 token，实际 ${seen.token}`);
+  await confirmPasswordReset({ api, email: "a@b.c", token: "tok-plain", newPassword: "secret-1" });
+  assert.equal(seen.token, "tok-plain", "裸 token 原样使用");
+  pass("链接粘贴容错", "带查询串的整条链接能取出 token");
+} catch (error) { fail("链接粘贴容错", error); }
 
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never

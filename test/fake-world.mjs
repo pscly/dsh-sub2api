@@ -47,6 +47,8 @@ function sendHtml(res, status, text) {
  */
 export function startFakeSub2Api(hooks = {}) {
   const users = new Map(); // email -> {id, email, password, balance, allowed_groups}
+  /** One live reset token per address, exactly like a one-time link. */
+  const resetTokens = new Map();
   const keys = []; // {id, user_id, key, name, group_id, status}
   const groups = [
     { id: 1, name: "默认分组", status: "active", rate_multiplier: 1 },
@@ -91,6 +93,41 @@ export function startFakeSub2Api(hooks = {}) {
       const owner = [...users.values()].find((candidate) => candidate.refresh === body.refresh_token);
       if (!owner) return sendJson(res, 401, { code: 401, message: "invalid refresh token" });
       return envelope(res, 200, issueTokens(owner));
+    }
+
+    if (path === "/api/v1/settings/public" && req.method === "GET") {
+      return envelope(res, 200, {
+        registration_enabled: true,
+        email_verify_enabled: false,
+        password_reset_enabled: hooks.passwordResetEnabled !== false,
+        promo_code_enabled: true,
+      });
+    }
+
+    // The two halves of recovery: one mails a token, the other consumes it. The fake keeps the
+    // token in memory so a test can walk the flow the way a user does.
+    if (path === "/api/v1/auth/forgot-password" && req.method === "POST") {
+      const email = String(body.email ?? "").toLowerCase();
+      const owner = users.get(email);
+      if (owner) resetTokens.set(email, "tok-" + Math.random().toString(36).slice(2, 10));
+      hooks.onForgot?.(email);
+      // Always the same sentence: the real gateway does not disclose whether the address exists.
+      return envelope(res, 200, { message: "如果这个账号存在，重置链接已经发出去了。" });
+    }
+
+    if (path === "/api/v1/auth/reset-password" && req.method === "POST") {
+      const email = String(body.email ?? "").toLowerCase();
+      const token = String(body.token ?? "");
+      const owner = users.get(email);
+      if (!owner || resetTokens.get(email) !== token) {
+        return sendJson(res, 400, { code: 400, message: "reset token is invalid or expired" });
+      }
+      if (String(body.new_password ?? "").length < 6) {
+        return sendJson(res, 400, { code: 400, message: "password is too weak" });
+      }
+      owner.password = String(body.new_password);
+      resetTokens.delete(email);
+      return envelope(res, 200, { message: "密码已重置。" });
     }
 
     if (path === "/api/v1/auth/me" && req.method === "GET") {
@@ -300,6 +337,8 @@ export function startFakeSub2Api(hooks = {}) {
     server,
     keys,
     users,
+    // Exposed so a test can complete the flow without a mailbox.
+    resetTokens,
     async listen() {
       await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
       const { port } = server.address();

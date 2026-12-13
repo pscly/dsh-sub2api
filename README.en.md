@@ -196,6 +196,29 @@ a site that has turned it off answers "registration closed" and the plugin passe
 working around it. (The same author's [dsh-api](https://github.com/pscly/dsh-api) does **not**
 auto-register, because New API signups usually need an invite code or an email round-trip.)
 
+#### Forgot the password
+
+**Forgot password?** sits under the sign-in card and completes both steps **inside the panel**, so
+there is no trip to the site's reset page:
+
+1. **Send reset link** mails the address bound to the account in the field above. The answer is the
+   same whether or not that address exists — the site does not disclose it to the plugin, and the
+   plugin does not disclose it to you;
+2. Paste the link from the mail into **reset code** — the whole link is fine, the plugin pulls out
+   `token=` — then type the new password twice.
+
+You come back to the sign-in form, sign in with the new password, and **the existing `dsh` key keeps
+working**: changing a password does not invalidate API keys.
+
+Two cases are stated instead of leaving you waiting for mail that never comes: the site has password
+reset switched off (`password_reset_enabled: false` in its public settings) — the panel says so and
+points at the administrator; or the site predates that endpoint — the panel still offers the send
+button and lets the gateway answer.
+
+A **reset on the site** link stays next to it, because an operator may have enabled recovery on the
+site but not through the API. It defaults to `<gateway>/reset`; override `resetPasswordUrl` when the
+deployment puts that form elsewhere.
+
 ### API key
 
 The key (named `dsh`) is masked; "copy" fetches the plaintext once and hides it again after 8

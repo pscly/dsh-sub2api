@@ -1435,10 +1435,13 @@ try {
 
   const { readFile: readText } = await import("node:fs/promises");
   const client = await readText(new URL("../lib/client.js", import.meta.url), "utf8");
-  assert.match(client, /消耗 ×/, "面板要显示倍率，并且说清是消耗速率而不是到账倍率");
-  assert.match(client, /rateMultiplier\s*!==\s*1|rateMultiplier\) !== 1/, "倍率为 1 时不必显示");
+  // The chip was removed on purpose: the group's consumption multiplier is a config detail that
+  // reads like a second price next to 「到账 2.4 倍」. The API still reads it (above), the panel just
+  // does not print it any more — this assertion is what stops it from creeping back.
+  assert.ok(!/消耗\s*×/.test(client), "面板不该再显示「消耗 ×N」这种倍率芯片");
+  assert.ok(!/s2a-rate-chip/.test(client), "样式也一并删掉，别留下没人用的类名");
 
-  pass("计费倍率", "读到就显示，读不到不编");
+  pass("计费倍率", "接口仍读得到，面板不再显示");
 } catch (error) { fail("计费倍率", error); }
 
 console.log("\n[BK] 面板请求不能无限等下去");

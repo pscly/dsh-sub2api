@@ -129,10 +129,12 @@ Two things happen automatically after install:
    model in the catalogue and then the first available model, logging the choice
    (`[sub2api] 已把 DSH 默认模型设为 …`). It never selects a model that would 404.
 
-2. **One `deepseek-flash` entry stays in the picker.** A zero-balance account gets `403
-   INSUFFICIENT_BALANCE` from `/v1/models`. Earlier versions left the picker completely empty in that
-   state, making a fresh install look broken. Now the plugin keeps a built-in `deepseek-flash`
-   (context 1,048,576, measured) in the list until the upstream returns the real catalogue.
+2. **One `deepseek-flash` entry stays in the picker — once you are signed in.** A zero-balance
+   account gets `403 INSUFFICIENT_BALANCE` from `/v1/models`. Earlier versions left the picker
+   completely empty in that state, making a fresh install look broken. Now the plugin keeps a
+   built-in `deepseek-flash` (context 1,048,576, measured) in the list until the upstream returns the
+   real catalogue. A profile that is **not signed in** shows no models at all: a selectable model
+   that answers every send with "not signed in" is worse than an empty list.
 
 In the panel, that entry carries a "built-in" tag to distinguish it from models advertised by the
 gateway.

@@ -1342,7 +1342,7 @@ try {
 
   const { readFile: readText } = await import("node:fs/promises");
   const client = await readText(new URL("../lib/client.js", import.meta.url), "utf8");
-  assert.match(client, /计费 ×/, "面板要显示倍率");
+  assert.match(client, /消耗 ×/, "面板要显示倍率，并且说清是消耗速率而不是到账倍率");
   assert.match(client, /rateMultiplier\s*!==\s*1|rateMultiplier\) !== 1/, "倍率为 1 时不必显示");
 
   pass("计费倍率", "读到就显示，读不到不编");
@@ -2907,6 +2907,49 @@ try {
   assert.equal(claimed, measured.length, `标题写着 ${claimed} 个，表里 ${measured.length} 个`);
   pass("实测页同步", `${measured.length} 行`);
 } catch (error) { fail("实测页同步", error); }
+
+console.log("\n[CI] 登出后不能再把内置模型摆在选择器里");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const make = () => new ModelCatalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => join(tmpdir(), `dsh-sub2api-edges-auth-${process.pid}.json`),
+    visibleModels: () => [],
+    contextWindow: () => undefined,
+    defaultContextWindow: () => undefined,
+    reasoningModels: () => [],
+    defaultReasoningEffort: () => undefined,
+    apiKey: async () => undefined,
+    builtinModel: () => true,
+    logger: { info() {}, warn() {} },
+  });
+
+  // Before anyone asks, the picker keeps something (the status call is in flight).
+  const unknown = make();
+  assert.deepEqual(unknown.catalogue().map((m) => m.id), ["deepseek-flash"], "未知登录态时保留内置");
+
+  // Signed out: nothing. A built-in model offered to a signed-out profile is a model
+  // that looks selectable and answers every request with "还没有登录" — measured in a
+  // container on 2026-12-13.
+  const out = make();
+  out.setAuthenticated(false);
+  assert.deepEqual(out.catalogue(), [], "登出后不该再有内置模型");
+  assert.deepEqual(out.visible(), [], "可见列表同样为空");
+
+  // Signed in but zero balance: the built-in is the whole point, keep it.
+  const funded = make();
+  funded.setAuthenticated(true);
+  assert.deepEqual(funded.catalogue().map((m) => m.id), ["deepseek-flash"], "登录后零余额仍有兜底");
+
+  // Logout resets it.
+  const reset = make();
+  reset.setAuthenticated(true);
+  await reset.reset();
+  assert.deepEqual(reset.catalogue(), [], "reset() 之后同样为空");
+  pass("内置模型跟随登录态", "未知→保留，登出→移除，登录→保留");
+} catch (error) { fail("内置模型跟随登录态", error); }
 
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never

@@ -99,9 +99,12 @@ try {
 console.log("\n[3] 注册 + 自动开通");
 let stateAfterAuth;
 try {
+  // Registration is opt-in now: a wrong address used to create an account silently. The panel asks
+  // first and then sends this flag.
   const data = await json(harness.base, "/api/sub2api/auth", {
     email: "tester@example.com",
     password: "secret-123",
+    allowRegister: true,
   });
   assert.equal(data.mode, "register", "新邮箱应当走注册");
   assert.equal(data.ready, true, `开通未完成：${JSON.stringify(data.steps)}`);

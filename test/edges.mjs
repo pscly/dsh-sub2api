@@ -429,9 +429,19 @@ try {
     return { host, saved };
   };
 
+  // A host that already has a default keeps it: the plugin's own default now rides in the package
+  // patch (so it vanishes with the bundle), and writing `saveSelection()` here is what used to
+  // replace the user's provider before they had even logged in — and to survive an uninstall as
+  // `no adapter registered for provider "sub2api"`.
   const first = makeHost({ provider: "deepseek", model: "deepseek-chat" });
   await new Promise((resolve) => setTimeout(resolve, 120));
-  assert.deepEqual(first.saved, [{ provider: "sub2api", model: "deepseek-flash" }], "首次安装应切换默认模型");
+  assert.deepEqual(first.saved, [], "用户已经有默认模型时不得改写");
+
+  // Nothing claims the selection: fill the empty seat rather than leaving the host's default
+  // pointing at a provider this install replaced.
+  const empty = makeHost(undefined);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.deepEqual(empty.saved, [{ provider: "sub2api", model: "deepseek-flash" }], "空位时才补上默认模型");
 
   // The flag is on disk, so a restart must not fight a deliberate choice.
   const second = makeHost({ provider: "anthropic", model: "claude" });
@@ -472,17 +482,67 @@ try {
   // that is not this one. Here the catalogue has only glm-5.3, so that is the answer.
   assert.deepEqual(
     savedHosted,
-    [{ provider: "sub2api", model: "glm-5.3" }],
-    "网关没有 deepseek-flash 时，应当改用目录里实际存在的模型",
-  );
-  assert.ok(
-    !savedHosted.some((entry) => entry.model === "deepseek-flash"),
-    "绝不能指向网页关不提供的模型",
+    [],
+    "已有默认模型时，即使网关缺 deepseek-flash 也不改写（改写只发生在空位上）",
   );
 
-  pass("默认模型只切换一次", "首次写入，之后不再打扰；没有内置模型时改用目录里的");
+  pass("默认模型不抢用户的设置", "只在默认模型为空时补上；包内补丁负责安装期默认，卸载即消失");
 } catch (error) {
   fail("默认模型切换", error);
+}
+
+console.log("\n[N2] 注册必须显式确认，用户名也能登录");
+try {
+  const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const gateway = startFakeSub2Api({});
+  const gatewayBase = await gateway.listen();
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  const stamp = `edges-auth-${process.pid}`;
+  apply(host.ctx, {
+    apiBase: gatewayBase,
+    payBase: "",
+    modelsCachePath: join(tmpdir(), `dsh-sub2api-${stamp}-models.json`),
+    panelPath: join(tmpdir(), `dsh-sub2api-${stamp}-panel.json`),
+    selectionPath: join(tmpdir(), `dsh-sub2api-${stamp}-selection.json`),
+  });
+  const harness = await startRouteHarness(host.registered.routes);
+  const post = async (path, body) => {
+    const response = await fetch(harness.base + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    return { status: response.status, payload: await response.json() };
+  };
+  try {
+    // A typo in the address must NOT create an account on the site.
+    const rejected = await post("/api/sub2api/auth", { email: "tpyo@example.com", password: "secret-123" });
+    assert.equal(rejected.payload.ok, false, "未确认注册时，未知账号应当失败");
+    assert.equal(rejected.payload.code, "wrong_password", "失败原因必须说清是凭据不对");
+    assert.equal(gateway.users.size, 0, "站点上不能凭空多出账号");
+
+    // Saying "yes, register" is what creates it.
+    const registered = await post("/api/sub2api/auth", {
+      email: "tpyo@example.com",
+      password: "secret-123",
+      allowRegister: true,
+    });
+    assert.equal(registered.payload.ok, true, "显式确认后才注册");
+
+    // A username-only account (self-hosted deployments) must be able to sign in.
+    gateway.users.set?.("dshtest1211", { email: "", password: "secret-123" });
+    const byName = await post("/api/sub2api/auth", { email: "dshtest1211", password: "secret-123" });
+    assert.equal(byName.payload.ok, true, `用户名应当可以登录：${JSON.stringify(byName.payload).slice(0, 160)}`);
+  } finally {
+    await harness.close();
+    await gateway.close();
+  }
+  pass("注册需确认、用户名可登录", "未知账号不再静默注册；不带 @ 的账号也能进");
+} catch (error) {
+  fail("注册需确认、用户名可登录", error);
 }
 
 console.log("\n[O] 后台同步是可选且静默的");
@@ -2538,7 +2598,7 @@ try {
   };
 
   try {
-    await post("/api/sub2api/auth", { email: "rotate@example.com", password: "secret-123" });
+    await post("/api/sub2api/auth", { email: "rotate@example.com", password: "secret-123", allowRegister: true });
     assert.equal(gateway.keys.length, 1, "登录后应当只有一把 dsh 密钥");
 
     const first = await post("/api/sub2api/key", { force: true });
@@ -2672,12 +2732,12 @@ try {
   };
 
   try {
-    const first = await post("/api/sub2api/auth", { email: "rate-a@example.com", password: "secret-123" });
+    const first = await post("/api/sub2api/auth", { email: "rate-a@example.com", password: "secret-123", allowRegister: true });
     assert.equal(first.state.rateMultiplier, 6.67, "第一个账号的倍率");
 
     await post("/api/sub2api/logout", {});
     hooks.billingRate = 1;
-    const second = await post("/api/sub2api/auth", { email: "rate-b@example.com", password: "secret-123" });
+    const second = await post("/api/sub2api/auth", { email: "rate-b@example.com", password: "secret-123", allowRegister: true });
     assert.equal(second.state.rateMultiplier, 1, "第二个账号不能显示上一个账号的 6.67");
   } finally {
     await harness.close();

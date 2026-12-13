@@ -191,6 +191,11 @@ Submitting the form tries login first and falls through to registration only if 
 rejected. A new address registers, a known address with the right password signs in, and a known
 address with the wrong password reports the error and **never creates a second account**.
 
+That only means anything on a site that leaves open registration on, which sub2api does by default;
+a site that has turned it off answers "registration closed" and the plugin passes that on rather than
+working around it. (The same author's [dsh-api](https://github.com/pscly/dsh-api) does **not**
+auto-register, because New API signups usually need an invite code or an email round-trip.)
+
 ### API key
 
 The key (named `dsh`) is masked; "copy" fetches the plaintext once and hides it again after 8

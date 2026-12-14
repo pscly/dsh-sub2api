@@ -3252,6 +3252,18 @@ try {
   pass("5xx 退避", "维护结束后 20 秒内重新同步，不必等两分钟");
 } catch (error) { fail("5xx 退避", error); }
 
+console.log("\n[CQ] 首屏骨架要有字，不能只有灰块");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
+  // 真站点 /status 要 5–6 秒；纯灰块在那段时间里看起来就是卡死
+  assert.match(client, /s2a-skel-note/, "骨架里要有一行说明");
+  assert.match(client, /正在读取站点/, "说明要写清在做什么");
+  assert.match(client, /已 \$\{elapsed\} 秒/, "超过 3 秒要给计时与下一步");
+  assert.match(client, /\(n\) => n \+ 1\), 1000/, "计时器每秒一次");
+  pass("首屏有话说", "骨架屏带一行说明与秒数，3 秒后给出「刷新」提示");
+} catch (error) { fail("首屏有话说", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

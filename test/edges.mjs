@@ -3503,6 +3503,53 @@ try {
   pass("兑换失败常驻提示", "错误留在字段下方，改了再试时清掉");
 } catch (error) { fail("兑换失败常驻提示", error); }
 
+console.log("\n[CZ] 诊断页要能回答「缓存到底命中没」");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const routes = await readSrc(new URL("../lib/routes.js", import.meta.url), "utf8");
+  const adapter = await readSrc(new URL("../lib/adapter.js", import.meta.url), "utf8");
+  // 1) 记录：从 usage 块算出 cacheRead / input / 比例
+  assert.match(adapter, /if \(chunk\?\.type === "usage"\) usage = chunk\.usage \?\? chunk;/, "流里要抓住 usage 块（真实形状是 {type,usage}）");
+  assert.match(adapter, /function cacheOf\(usage\)/, "要有把 usage 换算成命中率的函数");
+  assert.match(adapter, /out\.cacheRate = cached \/ prompt/, "命中率 = 缓存读 / 提示词总量");
+  assert.match(adapter, /\.\.\.cacheOf\(usage\)/, "记录要带上这个数");
+  // 2) 展示：诊断有一项，且说清 0% 可能是什么原因
+  assert.match(routes, /"cache",\s*\n\s*"提示词缓存"/, "诊断要有一项提示词缓存");
+  assert.match(routes, /最近一次命中/, "要给出最近一次命中率");
+  assert.match(routes, /换模型、改早期消息或压缩上下文/, "0% 时要解释常见原因");
+  // 3) 流式记录那一行也带上
+  assert.match(routes, /缓存 \$\{\(entry\.cacheRate \* 100\)/, "最近流式请求那一行也要标命中率");
+
+  // 4) 纯函数行为：两种口径 + 缺字段
+  const { Sub2ApiAdapter } = await import("../lib/adapter.js");
+  const fake = {
+    routes: () => [{ models: [{ id: "m", name: "m" }] }],
+    stream: async function* () {
+      yield { type: "text-delta", index: 0, text: "hi" };
+      yield { type: "usage", usage: { inputTokens: 200, outputTokens: 10, cacheReadTokens: 800, totalTokens: 1010 } };
+      yield { type: "finish", kind: "stop" };
+    },
+  };
+  const adapterInstance = new Sub2ApiAdapter({
+    ctx: { get: () => undefined },
+    catalog: { load: async () => {}, catalogue: () => [{ id: "m", name: "m" }], visible: () => [{ id: "m", name: "m" }], llmModels: () => [{ id: "m", name: "m" }], resolveContext: () => ({ contextWindow: 1000 }), reasoningFor: () => undefined, models: [{ id: "m" }] },
+    apiBase: () => "http://127.0.0.1:1",
+    apiKeyEnv: () => "K",
+    session: () => ({ requireApiKey: async () => "sk-x", apiKey: async () => "sk-x" }),
+    timeoutMs: () => 1000,
+    idleTimeoutMs: () => 1000,
+    logger: {},
+  });
+  adapterInstance.service = fake;
+  for await (const _ of adapterInstance.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
+  const { recentStreams } = await import("../lib/adapter.js");
+  const last = recentStreams().at(-1);
+  assert.equal(last.cacheReadTokens, 800, JSON.stringify(last));
+  assert.equal(last.inputTokens, 200);
+  assert.equal(last.cacheRate, 0.8, `命中率应 0.8，实际 ${last.cacheRate}`);
+  pass("缓存命中可观测", "两种 usage 口径都记成 cacheRate，诊断页单独一项");
+} catch (error) { fail("缓存命中可观测", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

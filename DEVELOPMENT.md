@@ -71,7 +71,7 @@ gh release create v<版本> --title "v<版本> — <一句话>" --notes-file <�
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
 | `test/smoke.mjs` | 22 | 假网关 + 假支付站 + 内存凭据，跑真实入口 |
-| `test/edges.mjs` | 104 | 宿主接口白名单、凭据语法、并发、迁移、密钥归属、工具输出契约、strictHost、注册确认/用户名登录、文档一致性 |
+| `test/edges.mjs` | 105 | 宿主接口白名单、凭据语法、并发、迁移、密钥归属、工具输出契约、strictHost、注册确认/用户名登录、文档一致性 |
 | `test/client-load.mjs` | 15 | 复现 ModuleLoader 契约，渲染组件 |
 
 这张表由 `test/all.mjs` 校验：每跑完一个套件，它把实际 "N/N 通过" 与这里写的数字比一次，

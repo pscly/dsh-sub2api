@@ -370,6 +370,13 @@ try {
   assert.match(first, /余额/, `status 第一行要写余额：${first}`);
   assert.match(first, /个模型可选/, `status 第一行要写模型数：${first}`);
   assert.ok(first.length <= 120, `status 第一行太长会被截断：${first}`);
+
+  // 余额不足时不能把一整段「去充值」塞进同一行，那会把前面三个数挤出去
+  catalog.lastError = { code: "INSUFFICIENT_BALANCE", message: "余额不足，站点不给调用模型。打开 设置 → dsh-sub2api 点「去充值」，到账后会自动恢复。", at: Date.now() };
+  const blocked = String((await definition.handler({ rawInput: "status" })).text);
+  assert.match(blocked, /模型目录 待充值/, `余额不足要说短话：${blocked}`);
+  assert.ok(blocked.length <= 120, `带错误时一行也太长了：${blocked.length} 字`);
+  catalog.lastError = undefined;
   assert.ok(!/https?:/.test(first), "第一行不该是站点地址——截断后只剩它，什么也没回答");
   pass("命令覆盖 未登录 / help / models / status 首行");
 } catch (error) {

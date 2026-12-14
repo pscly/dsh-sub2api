@@ -3659,6 +3659,47 @@ try {
   pass("不可用行有标记", "列表里标「不可用」，页脚写「N 个已启用 · M 个不可用」");
 } catch (error) { fail("不可用行有标记", error); }
 
+console.log("\n[DC] 上游没给缓存字段时，要说「没有数据」而不是编一个 0%");
+try {
+  const { Sub2ApiAdapter, recentStreams } = await import("../lib/adapter.js");
+  const mk = (usageChunk) => {
+    const a = new Sub2ApiAdapter({
+      ctx: { get: () => undefined },
+      catalog: { load: async () => {}, catalogue: () => [{ id: "m", name: "m" }], visible: () => [{ id: "m", name: "m" }], llmModels: () => [{ id: "m", name: "m" }], resolveContext: () => ({ contextWindow: 1000 }), reasoningFor: () => undefined, models: [{ id: "m" }] },
+      apiBase: () => "http://127.0.0.1:1", apiKeyEnv: () => "K",
+      session: () => ({ requireApiKey: async () => "sk-x", apiKey: async () => "sk-x" }),
+      timeoutMs: () => 1000, idleTimeoutMs: () => 1000, logger: {},
+    });
+    a.service = {
+      routes: () => [{ models: [{ id: "m", name: "m" }] }],
+      stream: async function* () { yield { type: "text-delta", index: 0, text: "x" }; if (usageChunk) yield usageChunk; yield { type: "finish", kind: "stop" }; },
+    };
+    return a;
+  };
+
+  // 有缓存字段：算出比例
+  const withField = mk({ type: "usage", usage: { inputTokens: 200, cacheReadTokens: 800, outputTokens: 5 } });
+  for await (const _ of withField.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
+  const hit = recentStreams().at(-1);
+  assert.ok(Math.abs(hit.cacheRate - 0.8) < 1e-9, `应 0.8，实际 ${hit.cacheRate}`);
+  assert.ok(hit.cacheUnknown !== true);
+
+  // 没有缓存字段：标记 unknown，不编 0
+  const noField = mk({ type: "usage", usage: { inputTokens: 32, outputTokens: 3 } });
+  for await (const _ of noField.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
+  const miss = recentStreams().at(-1);
+  assert.equal(miss.cacheUnknown, true, JSON.stringify(miss));
+  assert.equal(miss.cacheRate, undefined, "没有数据就不能算比例");
+
+  // 明确给 0：那是真 0%
+  const explicitZero = mk({ type: "usage", usage: { inputTokens: 100, cacheReadTokens: 0, outputTokens: 3 } });
+  for await (const _ of explicitZero.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
+  const zero = recentStreams().at(-1);
+  assert.equal(zero.cacheRate, 0, "显式 0 要算成 0%");
+  assert.ok(zero.cacheUnknown !== true, "显式 0 不算未知");
+  pass("0% 与「没数据」分开", "有字段算比例、无字段标 unknown、显式 0 才是 0%");
+} catch (error) { fail("0% 与「没数据」分开", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

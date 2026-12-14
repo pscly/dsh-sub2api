@@ -352,6 +352,9 @@ try {
 
   const help = await definition.handler({ rawInput: "help" });
   assert.match(help.text, /用法/);
+  // 宿主把命令结果渲染成一行并截断，所以 HELP 不能再是多行；第一行必须自成一句
+  assert.ok(!help.text.includes("\n"), "HELP 要压成一行，否则截断会切在句子中间");
+  assert.ok(help.text.length <= 120, `HELP 太长会被截断：${help.text.length} 字`);
 
   await credentials.set("SUB2API_API_KEY", "sk-abcdef1234567890");
   await session.write({ accessToken: "t", expiresAt: Date.now() + 3600_000, user: { id: 1 }, email: "a@b.c" });
@@ -359,7 +362,16 @@ try {
   const models = await definition.handler({ rawInput: "models" });
   assert.match(models.text, /glm-5.2/);
   assert.match(models.text, /200k/);
-  pass("命令覆盖 未登录 / help / models");
+  assert.match(models.text.split("\n")[0], /共 1 个模型：glm-5\.2 200k/, "小目录要在一行里说完");
+  assert.ok(!models.text.includes("\n"), "一两个模型时不该再列一遍");
+
+  const status = await definition.handler({ rawInput: "" });
+  const first = status.text.split("\n")[0];
+  assert.match(first, /余额/, `status 第一行要写余额：${first}`);
+  assert.match(first, /个模型可选/, `status 第一行要写模型数：${first}`);
+  assert.ok(first.length <= 120, `status 第一行太长会被截断：${first}`);
+  assert.ok(!/https?:/.test(first), "第一行不该是站点地址——截断后只剩它，什么也没回答");
+  pass("命令覆盖 未登录 / help / models / status 首行");
 } catch (error) {
   fail("命令", error);
 }
@@ -1563,17 +1575,22 @@ try {
   // A self-hosted gateway can advertise hundreds of models; printing them all spends the
   // conversation's context on a list the picker already shows. Measured: 501 lines.
   const short = String((await make(many).handler({ rawInput: "models" })).text);
-  assert.ok(short.split("\n").length <= 52, `默认输出过长：${short.split("\n").length} 行`);
-  assert.match(short.split("\n")[0], /共 500 个模型/);
-  assert.match(short.split("\n")[0], /models all/, "要告诉用户怎么看全部");
+  // 一条命令的结果在宿主里是「一行紧凑行」，换行会被吃掉，所以这里改成断言单行 + 关键信息在场
+  assert.equal(short.split("\n").length, 1, "500 个模型也要压成一行");
+  assert.match(short, /共 500 个模型/);
+  assert.match(short, /还有 494 个/, "要说明还有多少没列");
+  assert.ok(short.length <= 400, `一行也不能太长：${short.length} 字`);
 
   // Asking for everything still works.
   const full = String((await make(many).handler({ rawInput: "models all" })).text);
-  assert.equal(full.split("\n").length, 501);
+  assert.equal(full.split("\n").length, 1, "全部也要一行");
+  assert.match(full, /共 500 个模型/);
+  assert.match(full, /vendor-499/, "all 要列到最后一个");
 
   // A short list gets no truncation noise.
   const few = String((await make(many.slice(0, 3)).handler({ rawInput: "models" })).text);
-  assert.ok(!few.includes("models all"), "少量模型不必提示截断");
+  assert.ok(!few.includes("还有"), "少量模型不必提示截断");
+  assert.equal(few.split("\n").length, 1);
 
   pass("模型列表上限", "默认 50 条，all 全量，少量不啰嗦");
 } catch (error) { fail("模型列表上限", error); }

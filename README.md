@@ -237,12 +237,19 @@ dsh plugin --profile <你的 profile> add dsh-sub2api
 ## 命令与工具
 
 ```
-/sub2api           账号、密钥、余额、模型数量
-/sub2api models    列出对话里可选的模型
+/sub2api status    余额 · 模型数 · 密钥 · 账号（一行）
+/sub2api models    对话里可选的模型（`models all` 列全部）
 /sub2api balance   余额与订阅
 /sub2api recharge  充值入口
 /sub2api help      用法
 ```
+
+**要带一个动词。** 只输 `/sub2api` 时宿主只是把参数提示填进输入框（`/sub2api [status|models|balance|recharge]`），
+不会执行——这是宿主的命令交互方式，不是插件的问题。加个 `status` 就出结果。
+
+每条命令的答案都是**一行**：宿主把命令结果显示成一条紧凑行，并把里面的换行吃掉，多行文本会连成
+一句话再被截断（早先的版本就是这样，`余额 ¥0.00 · 1 个模型可选 · 密钥 sk-fak…Oodp 账号 cmd@example.com 余额 ¥0.00 密…`）。
+所以这里把「最重要的三个数」放最前：余额、可选模型数、密钥尾号。
 
 Agent 工具（只读）：`sub2api_status`、`sub2api_models`。模型可以回答「我还有多少额度」，但不会替你花钱。
 

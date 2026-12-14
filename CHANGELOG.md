@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.16.83 (2026-12-13)
+
+**`/sub2api` 的输出在宿主里被压成一行，多行答案会连成一句话**
+
+在真站点上跑命令才看出来：宿主把命令结果显示成**一条紧凑行**，并且把它内部的换行吃掉。原来的
+`/sub2api` 返回五行，界面上变成了：
+
+```
+›_ sub2api · 余额 ¥0.00 · 1 个模型可选 · 密钥 sk-fak…Oodp 账号 cmd@example.com 余额 ¥0.00 密…
+```
+
+第一行还停在 `dsh-sub2api · http://…` 这种没用的前缀上。现在每条命令都只返回**一行**，并且把
+最该看的三个数放在最前：
+
+| 命令 | 现在长这样 |
+|---|---|
+| `/sub2api status` | `余额 ¥5.00 · 4 个模型可选 · 密钥 sk-fak…9rhn · you@example.com` |
+| `/sub2api models` | `共 4 个模型：deepseek-v4.1-flash 1049k（参考）、glm-5.2 200k（上游）…` |
+| `/sub2api balance` | `余额 ¥5.00 · 日 12% 周 40% 月 60%` |
+| `/sub2api recharge` | `充值入口 https://…（链接含访问令牌，用完关掉…）` |
+| `/sub2api help` | `用法 /sub2api [status|models|balance|recharge] · 界面版在 设置 → dsh-sub2api` |
+
+顺带修掉两处：
+
+- `models` 在短目录下会重复印一遍模型名（`共 1 个模型：deepseek-flash` 下面又列一次
+  `- deepseek-flash`）；现在 ≤6 个就一行说完，不再重复。
+- `models all` 之前被「只列前 6 个」的分支吃掉了，`all` 变成没有意义；现在 `all` 真的列全部。
+
+**README** 补了两句：命令必须带动词（只输 `/sub2api` 时宿主只把参数提示填进输入框，不执行），
+以及为什么输出是一行。
+
 ## 0.16.82 (2026-12-13)
 
 **拿真站点 `sub.svpai.net` 走了一遍，补上首屏那段沉默**

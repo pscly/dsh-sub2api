@@ -3550,6 +3550,115 @@ try {
   pass("缓存命中可观测", "两种 usage 口径都记成 cacheRate，诊断页单独一项");
 } catch (error) { fail("缓存命中可观测", error); }
 
+console.log("\n[DA] 探测结果缓存 72 小时：自动的不重复花 token，手动的照旧问一次");
+try {
+  const { createServer } = await import("node:http");
+  const { ModelCatalog, PROBE_TTL_MS } = await import("../lib/sub2api/catalog.js");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { rm } = await import("node:fs/promises");
+
+  // 一个只回答探测请求的假网关，顺便数一共被打了几次
+  let probes = 0;
+  let brokenModel = "";
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    probes += 1;
+    const asked = JSON.parse(Buffer.concat(chunks).toString() || "{}").model;
+    if (brokenModel !== "" && asked === brokenModel) {
+      res.writeHead(502, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "upstream is gone" } }));
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\n`);
+    res.write("data: [DONE]\n\n");
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const cachePath = join(tmpdir(), `probe-ttl-${process.pid}.json`);
+  await rm(cachePath, { force: true });
+
+  const make = () => new ModelCatalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => cachePath,
+    visibleModels: () => [], selection: () => [],
+    contextWindow: () => undefined, defaultContextWindow: () => undefined,
+    apiBase: () => base,
+    apiKey: async () => undefined,
+    logger: { info() {}, warn() {} },
+  });
+
+  const ids = ["deepseek-v4.1-flash", "glm-5.2", "kimi-k3"];
+  const c1 = make();
+  await c1.load();
+  c1.models = ids.map((id) => ({ id, name: id }));
+
+  // 第一次：全都得探
+  await c1.sweepHealth("sk-x");
+  assert.equal(probes, ids.length, `首轮应探 ${ids.length} 次，实际 ${probes}`);
+
+  // 第二次（自动）：一个都不该再发
+  await c1.sweepHealth("sk-x");
+  assert.equal(probes, ids.length, `72 小时内不该重复探，实际 ${probes}`);
+
+  // 手动（force）：照旧问一遍
+  await c1.sweepHealth("sk-x", undefined, { force: true });
+  assert.equal(probes, ids.length * 2, `手动应重探，实际 ${probes}`);
+
+  // 重启：结论从磁盘恢复，不重新花 token
+  const c2 = make();
+  await c2.load();
+  c2.models = ids.map((id) => ({ id, name: id }));
+  await c2.sweepHealth("sk-x");
+  assert.equal(probes, ids.length * 2, `重启后不该重探，实际 ${probes}`);
+  assert.equal(c2.health.size, ids.length, "结论要恢复出来");
+
+  // 过了 72 小时：重新探
+  const later = Date.now() + PROBE_TTL_MS + 1000;
+  await c2.sweepHealth("sk-x", undefined, { now: later });
+  assert.equal(probes, ids.length * 3, `过了 72 小时应重探，实际 ${probes}`);
+
+  // 目录里消失的模型，结论要跟着丢
+  c2.models = [{ id: "deepseek-v4.1-flash", name: "deepseek-v4.1-flash" }];
+  await c2.sweepHealth("sk-x", undefined, { force: true });
+  assert.deepEqual([...c2.health.keys()], ["deepseek-v4.1-flash"], "下架的模型不该留着结论");
+
+  // 坏结论只信 15 分钟：一次 502 不能把模型藏三天
+  brokenModel = "glm-5.2";
+  const c3 = make();
+  await c3.load();
+  c3.models = [{ id: "glm-5.2", name: "glm-5.2" }, { id: "kimi-k3", name: "kimi-k3" }];
+  await c3.sweepHealth("sk-x", undefined, { force: true });
+  assert.equal(c3.unavailable.size, 1, `应记下一个不可用，实际 ${c3.unavailable.size}`);
+  const beforeBroken = probes;
+  await c3.sweepHealth("sk-x");                       // 15 分钟内：不重探
+  assert.equal(probes, beforeBroken, "坏结论在 15 分钟内不该反复重探");
+  await c3.sweepHealth("sk-x", undefined, { now: Date.now() + 16 * 60 * 1000 }); // 过 15 分钟：重探
+  assert.ok(probes > beforeBroken, "坏结论过了 15 分钟要重新确认");
+
+  // 登出清空（换账号就是换结论）
+  await c2.reset();
+  assert.equal(c2.health.size, 0, "登出要清掉探测结论");
+
+  await new Promise((r) => server.close(r));
+  await rm(cachePath, { force: true });
+  pass("探测结果缓存 72 小时", "好的结论信 72 小时、坏的信 15 分钟；手动强制、重启不重探、换账号清空");
+} catch (error) { fail("探测结果缓存 72 小时", error); }
+
+console.log("\n[DB] 不可用的模型要在列表里标出来，页脚不能自相矛盾");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.match(client, /data-unavailable/, "不可用的行要有标记");
+  assert.match(client, /}, "不可用"\)/, "要有「不可用」标签");
+  assert.match(client, /个已启用 · \$\{broken\.length\} 个不可用/, "页脚要分开计数");
+  assert.ok(!/全部 \$\{everything\.length\} 个已启用`\s*\n\s*:\s*`已选/.test(client) || /broken\.length > 0/.test(client), "不能再把不可用的算成已启用");
+  pass("不可用行有标记", "列表里标「不可用」，页脚写「N 个已启用 · M 个不可用」");
+} catch (error) { fail("不可用行有标记", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

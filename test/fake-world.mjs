@@ -49,6 +49,8 @@ export function startFakeSub2Api(hooks = {}) {
   const users = new Map(); // email -> {id, email, password, balance, allowed_groups}
   /** One live reset token per address, exactly like a one-time link. */
   const resetTokens = new Map();
+  /** When set, `/v1/*` answers 503 until that timestamp. */
+  let maintenanceUntil = 0;
   const keys = []; // {id, user_id, key, name, group_id, status}
   const groups = [
     { id: 1, name: "默认分组", status: "active", rate_multiplier: 1 },
@@ -221,6 +223,12 @@ export function startFakeSub2Api(hooks = {}) {
       });
     }
 
+    // A maintenance window: every `/v1/*` answer is a 503. Diagnostics has to tell this apart
+    // from "the key was refused", because the fix is entirely different.
+    if (maintenanceUntil > Date.now()) {
+      return sendJson(res, 503, { code: 503, message: "gateway is down for maintenance" });
+    }
+
     if (path === "/v1/sub2api/billing" && req.method === "GET") {
       const key = keys.find((entry) => entry.key === token);
       if (!key) return sendJson(res, 401, { error: { message: "API_KEY_REQUIRED" } });
@@ -339,6 +347,10 @@ export function startFakeSub2Api(hooks = {}) {
     users,
     // Exposed so a test can complete the flow without a mailbox.
     resetTokens,
+    /** Put the fake gateway into a maintenance window for the next `ms` milliseconds. */
+    down(ms = 60000) {
+      maintenanceUntil = Date.now() + ms;
+    },
     async listen() {
       await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
       const { port } = server.address();

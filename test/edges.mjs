@@ -3172,6 +3172,86 @@ try {
   pass("链接粘贴容错", "带查询串的整条链接能取出 token");
 } catch (error) { fail("链接粘贴容错", error); }
 
+console.log("\n[CM] 目录换血后，默认模型不能指着已消失的内置模型");
+try {
+  const { BUILTIN_MODEL, PROVIDER } = await import("../lib/constants.js");
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const source = await readSrc(new URL("../lib/index.js", import.meta.url), "utf8");
+  assert.match(source, /ensureDefaultModelResolvable/, "要有个兜底函数");
+  // 只碰自己的 selection：别人的选择不许改
+  assert.match(source, /current\?\.provider !== PROVIDER/, "不是本插件的选择就不动");
+  // 目录里还有内置模型就优先用它，否则用第一个
+  assert.match(source, /ids\.includes\(BUILTIN_MODEL\.id\) \? BUILTIN_MODEL\.id : ids\[0\]/, "优先内置，其次第一个");
+  // 刷新目录后必须调用
+  assert.match(source, /refreshCatalog:[\s\S]{0,200}ensureDefaultModelResolvable/, "刷新后要校正");
+  // 服务句柄要在 inject 回调里拿，外面的 optional(ctx, ...) 是 undefined——那正是第一次没生效的原因
+  assert.match(source, /defaultModelService = service/, "要在 inject 里记住服务句柄");
+  assert.ok(!/ensureDefaultModelResolvable[\s\S]{0,400}optional\(ctx, "agentDefaultModel"\)/.test(source), "校正函数不能从外部作用域取服务");
+  pass("默认模型不悬空", `${PROVIDER}/${BUILTIN_MODEL.id} 消失后改指目录里的第一个`);
+} catch (error) { fail("默认模型不悬空", error); }
+
+console.log("\n[CN] 登录被拒时，两条提示不能自相矛盾");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
+  // 站点对「密码错」与「没这个账号」回同一句话，插件没有能力区分，就不能两句话一起说。
+  assert.ok(!/这个账号在站点上不存在/.test(client), "不能再断言「账号不存在」");
+  assert.match(client, /站点只回答「账号或密码不正确」/, "要说明站点不区分两种情况");
+  assert.match(client, /已经注册过/, "要给出「改密码再试」这条路");
+  assert.match(client, /确实是新邮箱/, "也要给出「注册」这条路");
+  pass("登录被拒措辞", "一条提示说清两种可能，不再自相矛盾");
+} catch (error) { fail("登录被拒措辞", error); }
+
+console.log("\n[CO] 诊断页：站点 5xx 不能说成「密钥被拒」");
+try {
+  const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const gateway = startFakeSub2Api({});
+  const gatewayBase = await gateway.listen();
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  const stamp = `edges-diag-${process.pid}`;
+  apply(host.ctx, {
+    apiBase: gatewayBase,
+    payBase: "",
+    modelsCachePath: join(tmpdir(), `dsh-sub2api-${stamp}-models.json`),
+    panelPath: join(tmpdir(), `dsh-sub2api-${stamp}-panel.json`),
+  });
+  const harness = await startRouteHarness(host.registered.routes);
+  try {
+    await fetch(`${harness.base}/api/sub2api/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "diag@example.com", password: "secret-123", allowRegister: true }),
+    });
+    // 站点进入维护：/v1/sub2api/billing 与 /v1/models 都回 503
+    gateway.down(60000);
+    const response = await fetch(`${harness.base}/api/sub2api/diagnose`);
+    const payload = await response.json();
+    const rows = payload?.data?.checks ?? [];
+    const groupText = String(rows.find((row) => row.id === "group")?.detail ?? "");
+    const catalogText = String(rows.find((row) => row.id === "catalog")?.detail ?? "");
+    assert.ok(!/网关拒绝了该密钥/.test(groupText), `5xx 时不该说密钥被拒：${groupText}`);
+    assert.ok(/站点自己出错|HTTP 5\d\d/.test(groupText), `应指出是站点故障：${groupText}`);
+    assert.ok(!/gateway is down|maintenance/i.test(catalogText), `模型目录不该印英文原文：${catalogText}`);
+  } finally {
+    await harness.close();
+    await gateway.close();
+  }
+pass("诊断分清谁的责任", "5xx 归到站点故障，不冤枉密钥，也不印英文原文");
+} catch (error) { fail("诊断分清谁的责任", error); }
+
+console.log("\n[CP] 站点 5xx 之后的重试间隔，要比「这组没模型」短");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const source = await readSrc(new URL("../lib/routes.js", import.meta.url), "utf8");
+  assert.match(source, /siteFailure \? 20000 : 120000/, "5xx 用短退避，无模型仍用长退避");
+  assert.match(source, /Number\(catalog\.lastError\?\.status \?\? 0\) >= 500/, "按状态码区分");
+  pass("5xx 退避", "维护结束后 20 秒内重新同步，不必等两分钟");
+} catch (error) { fail("5xx 退避", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

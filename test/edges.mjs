@@ -3377,6 +3377,132 @@ try {
   pass("别名仍可解析", "选择器去重，但老会话的容量照旧");
 } catch (error) { fail("别名仍可解析", error); }
 
+console.log("\n[CT] 面板与选择器用同一套顺序（deepseek 置顶）");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const source = await readSrc(new URL("../lib/sub2api/catalog.js", import.meta.url), "utf8");
+  // 排序必须落在 catalogue() 里：面板的复选框取自它，只排 visible() 会让两处顺序不一致
+  assert.match(source, /#withAliases\(\)[\s\S]{0,1200}isDeepSeekModel/, "排序要在 #withAliases 里");
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const mk = () => new ModelCatalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => "/tmp/order.json", visibleModels: () => [], selection: () => [],
+    contextWindow: () => undefined, defaultContextWindow: () => undefined,
+    apiKey: async () => undefined, logger: { info() {}, warn() {} },
+  });
+  const catalog = mk();
+  catalog.models = [
+    { id: "claude-opus-5" }, { id: "kimi-k3" }, { id: "deepseek-v4-pro" }, { id: "glm-5.2" },
+  ];
+  assert.deepEqual(catalog.catalogue().map((m) => m.id), ["deepseek-v4-pro", "claude-opus-5", "glm-5.2", "kimi-k3"], "catalogue 也要置顶");
+  assert.deepEqual(catalog.visible().map((m) => m.id), catalog.catalogue().map((m) => m.id), "面板与选择器顺序必须一致");
+  pass("面板与选择器同一顺序", "catalogue() 与 visible() 都按 deepseek 优先");
+} catch (error) { fail("面板与选择器同一顺序", error); }
+
+console.log("\n[CU] 上游用别的说法表达「余额不足」，也不能把英文丢给用户");
+try {
+  const { describeStreamFailure } = await import("../lib/adapter.js");
+  const cases = [
+    "the endpoint answered 403 Forbidden: Insufficient user quota",
+    '{"error":{"message":"Insufficient user quota","code":"insufficient_quota"}}',
+    "insufficient_quota",
+    "insufficient credit",
+    "余额不足",
+    "额度不足，请充值",
+    "INSUFFICIENT_BALANCE",
+  ];
+  for (const said of cases) {
+    const out = describeStreamFailure(new Error(said), false, 0, {});
+    assert.equal(out.code, "QUOTA", `${said} 应归到 QUOTA，实际 ${out.code}`);
+    assert.match(out.message, /余额不足|额度不够/, `${said} 的提示要中文：${out.message}`);
+    assert.ok(!/Insufficient|quota/i.test(out.message), `${said} 的提示不能留英文：${out.message}`);
+  }
+  // 别的错误不能被误判成余额问题
+  const other = describeStreamFailure(new Error("upstream exploded"), false, 0, {});
+  assert.notEqual(other.code, "QUOTA");
+  pass("余额类错误统一说中文", `${cases.length} 种写法都归到 QUOTA，其它错误不受影响`);
+} catch (error) { fail("余额类错误统一说中文", error); }
+
+console.log("\n[CV] 回复中途断流：不重试，直接说清楚断在哪");
+try {
+  const { Sub2ApiAdapter, describeStreamFailure } = await import("../lib/adapter.js");
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+
+  const catalog = new ModelCatalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => "/tmp/midstream.json", visibleModels: () => [], selection: () => [],
+    contextWindow: () => undefined, defaultContextWindow: () => undefined,
+    apiKey: async () => undefined, logger: { info() {}, warn() {} },
+  });
+  catalog.models = [{ id: "deepseek-flash", name: "deepseek-flash" }];
+
+  const adapter = new Sub2ApiAdapter({
+    ctx: { get: () => undefined },
+    catalog,
+    apiBase: () => "http://127.0.0.1:1",
+    apiKeyEnv: () => "K",
+    session: () => ({ requireApiKey: async () => "sk-x", apiKey: async () => "sk-x" }),
+    timeoutMs: () => 1000,
+    idleTimeoutMs: () => 1000,
+    transportRetries: () => 2,
+    logger: { info() {}, warn() {} },
+  });
+  // 替掉内部的流实现：先吐两块，再断
+  let streams = 0;
+  adapter.service = {
+    // 传输层对象要带上 routes()：没有它，stream() 在更早的地方就抛「尚未同步到可用模型」
+    routes: () => [{ models: [{ id: "deepseek-flash", name: "deepseek-flash" }] }],
+    stream: async function* () {
+      streams += 1;
+      yield { type: "block-start", index: 0, block: { type: "text" } };
+      yield { type: "text-delta", index: 0, text: "你" };
+      throw Object.assign(new Error("other side closed"), { code: "ECONNRESET" });
+    },
+  };
+  const chunks = [];
+  let failure;
+  try {
+    for await (const chunk of adapter.stream({ model: "deepseek-flash", messages: [] })) chunks.push(chunk);
+  } catch (error) { failure = error; }
+  assert.ok(chunks.length >= 1, "断之前收到的块要交出去");
+  assert.ok(failure !== undefined, "断流必须抛错，不能当成功");
+  assert.match(String(failure.message), /中途断开|连接中断/, `提示要说明断在哪：${failure.message}`);
+  assert.equal(streams, 1, `已经出字了就不能重试，实际发了 ${streams} 次`);
+  pass("中途断流不重试", "出了字之后的断流直接报错并说明，不会重复扣费");
+} catch (error) { fail("中途断流不重试", error); }
+
+console.log("\n[CW] 剪贴板不可用时，「复制内容」不能什么都不做");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
+  // DSH 多数时候开在 http://192.168.x.x，属于非安全上下文：navigator.clipboard 不存在或直接拒绝
+  assert.match(client, /document\.execCommand\?\.\("copy"\)/, "要有 execCommand 兜底");
+  assert.match(client, /setShowText\(true\)/, "两条路都失败时要把内容显示出来");
+  assert.match(client, /s2a-fallback-pre/, "要有一段可手动选中的文本");
+  assert.ok(!/catch \{\s*setCopied\(false\);\s*\}/.test(client), "不能再静默失败");
+  pass("复制失败有兜底", "clipboard → execCommand → 屏幕上的可选文本，三级降级");
+} catch (error) { fail("复制失败有兜底", error); }
+
+console.log("\n[CX] 反馈页的「复制内容」不能因为没写字就禁用");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
+  // 环境信息本来就该能单独复制；空文本框时按钮 disabled 等于没有这个功能
+  assert.ok(!/onClick: copy, disabled: text\.trim\(\) === ""/.test(client), "空文本时不该禁用");
+  assert.match(client, /h\(Button, \{ onClick: copy \}/, "按钮要始终可点");
+  pass("复制内容始终可点", "空文本框时也能复制环境信息");
+} catch (error) { fail("复制内容始终可点", error); }
+
+console.log("\n[CY] 兑换失败要停在输入框下面，而不是只飘 2.8 秒");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.match(client, /setRedeemError\(said\)/, "失败要记下来");
+  assert.match(client, /className: "s2a-redeem-error", role: "alert"/, "要有一个常驻的提示区");
+  assert.match(client, /showRedeem && redeemError !== ""/, "收起兑换框时不占地方");
+  pass("兑换失败常驻提示", "错误留在字段下方，改了再试时清掉");
+} catch (error) { fail("兑换失败常驻提示", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

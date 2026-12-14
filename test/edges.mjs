@@ -271,15 +271,19 @@ try {
 
   const visible = catalog.visible();
   assert.ok(visible.every((m) => typeof m.contextWindow === "number" && m.contextWindow > 0), "每个模型都要有容量");
-  // Upstream order first, then the built-in every install ships with.
-  // A real catalogue is reported in full, with no built-in appended: padding it
-  // would advertise a model a self-hosted gateway may not serve at all. The
-  // fallback is only for the case where upstream told us nothing (covered in
-  // [Y] and [C]).
-  assert.deepEqual(visible.map((m) => m.contextSource), ["known", "default", "upstream"]);
-  assert.equal(visible[0].contextWindow, 1048576);
-  assert.equal(visible[1].contextWindow, DEFAULT_CONTEXT_WINDOW);
-  assert.equal(visible[2].contextWindow, 32000);
+  // A real catalogue is reported in full, with no built-in appended: padding it would
+  // advertise a model a self-hosted gateway may not serve at all. The fallback is only for
+  // the case where upstream told us nothing (covered in [Y] and [C]).
+  assert.equal(visible.length, 3, "上游给了三个就是三个");
+  // Order is deliberate now (deepseek 置顶 + 字母序), so assert by id, not by position.
+  const byId = new Map(visible.map((m) => [m.id, m]));
+  assert.equal(byId.get("deepseek/deepseek-v4.1-flash").contextSource, "known");
+  assert.equal(byId.get("deepseek/deepseek-v4.1-flash").contextWindow, 1048576);
+  assert.equal(byId.get("mystery-model").contextSource, "default");
+  assert.equal(byId.get("mystery-model").contextWindow, DEFAULT_CONTEXT_WINDOW);
+  assert.equal(byId.get("declared").contextSource, "upstream");
+  assert.equal(byId.get("declared").contextWindow, 32000);
+  assert.equal(visible[0].id, "deepseek/deepseek-v4.1-flash", "deepseek 要排第一");
   assert.ok(
     visible.every((m) => m.builtin !== true),
     "上游给了真实目录时不应再混入内置模型",
@@ -3287,6 +3291,91 @@ try {
   assert.match(client, /\(n\) => n \+ 1\), 1000/, "计时器每秒一次");
   pass("首屏有话说", "骨架屏带一行说明与秒数，3 秒后给出「刷新」提示");
 } catch (error) { fail("首屏有话说", error); }
+
+console.log("\n[CR] 同一个模型的两个名字，选择器里只能出现一次");
+try {
+  const { ModelCatalog, bareTwinOf, isDeepSeekModel } = await import("../lib/sub2api/catalog.js");
+  const catalog = new ModelCatalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => "/tmp/alias-check.json",
+    visibleModels: () => [],
+    selection: () => [],
+    contextWindow: () => undefined,
+    defaultContextWindow: () => undefined,
+    apiKey: async () => undefined,
+    logger: { info() {}, warn() {} },
+  });
+  // 真站点上就是这样：54 个 id 里有两对「裸名 + 带命名空间」的同一个模型
+  catalog.models = [
+    { id: "deepseek-v4.1-flash", name: "deepseek-v4.1-flash" },
+    { id: "deepseek/deepseek-v4.1-flash", name: "deepseek-v4.1-flash" },
+    { id: "deepseek-v4-pro", name: "deepseek-v4-pro" },
+    { id: "deepseek/deepseek-v4-pro", name: "deepseek-v4-pro" },
+    { id: "glm-5.2", name: "glm-5.2" },
+    { id: "kimi-k3", name: "kimi-k3" },
+  ];
+
+  const shown = catalog.visible().map((m) => m.id);
+  assert.equal(shown.length, 4, `重复的别名没被合并：${shown.join(", ")}`);
+  assert.ok(!shown.includes("deepseek/deepseek-v4.1-flash"), "带命名空间的那个不该单独出现");
+  assert.ok(!shown.includes("deepseek/deepseek-v4-pro"), "带命名空间的那个不该单独出现");
+  // 别名不能丢：老会话里选的可能就是那个名字
+  const kept = catalog.catalogue().find((m) => m.id === "deepseek-v4.1-flash");
+  assert.deepEqual(kept.aliases, ["deepseek/deepseek-v4.1-flash"], "别名要记在 canonical 上");
+  assert.ok(catalog.catalogue().every((m) => m.id !== "deepseek/deepseek-v4.1-flash"), "目录里也不重复");
+
+  // 只有带命名空间的那一个时，它就是它自己，不该被折叠掉
+  catalog.models = [{ id: "vendor/only-this", name: "only-this" }];
+  assert.equal(catalog.visible().length, 1, "没有裸名孪生时不能把它删掉");
+
+  // deepseek 永远在最前，其余按字母
+  catalog.models = [
+    { id: "kimi-k3", name: "kimi-k3" },
+    { id: "glm-5.2", name: "glm-5.2" },
+    { id: "deepseek-v4-pro", name: "deepseek-v4-pro" },
+    { id: "claude-opus-5", name: "claude-opus-5" },
+    { id: "deepseek-flash", name: "deepseek-flash" },
+  ];
+  assert.deepEqual(
+    catalog.visible().map((m) => m.id),
+    ["deepseek-flash", "deepseek-v4-pro", "claude-opus-5", "glm-5.2", "kimi-k3"],
+    "deepseek 置顶，其余按字母",
+  );
+
+  assert.equal(bareTwinOf("a/b/c"), undefined, "多级路径不当命名空间处理");
+  assert.equal(bareTwinOf("plain"), undefined);
+  assert.equal(bareTwinOf("deepseek/deepseek-v4-pro"), "deepseek-v4-pro");
+  assert.ok(isDeepSeekModel("deepseek-flash") && isDeepSeekModel("deepseek/v4"));
+  assert.ok(!isDeepSeekModel("glm-5.2") && !isDeepSeekModel("my-deepseek-proxy"));
+
+  pass("同名模型只出现一次 + deepseek 置顶", "别名折叠进 aliases，排序 deepseek 优先");
+} catch (error) { fail("同名模型只出现一次 + deepseek 置顶", error); }
+
+console.log("\n[CS] 老会话选的是折叠掉的那个名字，容量仍然要答得出来");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const catalog = new ModelCatalog({
+    api: { gatewayModels: async () => ({ data: [] }) },
+    cachePath: () => "/tmp/alias2.json",
+    visibleModels: () => [], selection: () => [],
+    contextWindow: () => undefined, defaultContextWindow: () => undefined,
+    apiKey: async () => undefined, logger: { info() {}, warn() {} },
+  });
+  catalog.models = [
+    { id: "deepseek-v4.1-flash", name: "deepseek-v4.1-flash" },
+    { id: "deepseek/deepseek-v4.1-flash", name: "deepseek-v4.1-flash" },
+  ];
+  const folded = catalog.catalogue();
+  assert.equal(folded.length, 1);
+  assert.deepEqual(folded[0].aliases, ["deepseek/deepseek-v4.1-flash"]);
+  // adapter.resolveModel 的兜底逻辑等价物：按 aliases 找得到，容量不丢
+  const record = folded.find((e) => e.id === "deepseek/deepseek-v4.1-flash")
+    ?? folded.find((e) => Array.isArray(e.aliases) && e.aliases.includes("deepseek/deepseek-v4.1-flash"));
+  assert.ok(record !== undefined, "折叠掉的别名也要能解析");
+  const ctx = catalog.resolveContext(record);
+  assert.equal(ctx.contextWindow, 1048576, "容量不能因为折叠而变成默认值 128k");
+  pass("别名仍可解析", "选择器去重，但老会话的容量照旧");
+} catch (error) { fail("别名仍可解析", error); }
 
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never

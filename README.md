@@ -253,6 +253,8 @@ dsh plugin --profile <你的 profile> add dsh-sub2api
 
 Agent 工具（只读）：`sub2api_status`、`sub2api_models`。模型可以回答「我还有多少额度」，但不会替你花钱。
 
+![命令输出的样子](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/commands.png)
+
 ---
 
 ## 安全与隐私

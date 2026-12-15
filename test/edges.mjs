@@ -3429,8 +3429,8 @@ try {
   assert.match(adapter, /out\.cacheRate = cached \/ prompt/, "命中率 = 缓存读 / 提示词总量");
   assert.match(adapter, /\.\.\.cacheOf\(usage\)/, "记录要带上这个数");
   // 2) 展示：诊断有一项，且说清 0% 可能是什么原因
-  assert.match(routes, /"cache",\s*\n\s*"提示词缓存"/, "诊断要有一项提示词缓存");
-  assert.match(routes, /最近一次命中/, "要给出最近一次命中率");
+  assert.match(routes, /add\("cache", "提示词缓存"/, "诊断要有一项提示词缓存");
+  assert.match(routes, /最近一次（\$\{latest\.model\}）命中/, "要给出最近一次命中率（并说清是哪个模型）");
   assert.match(routes, /换模型、改早期消息或压缩上下文/, "0% 时要解释常见原因");
   // 3) 流式记录那一行也带上
   assert.match(routes, /缓存 \$\{\(entry\.cacheRate \* 100\)/, "最近流式请求那一行也要标命中率");
@@ -3505,6 +3505,37 @@ try {
   assert.ok(zero.cacheUnknown !== true, "显式 0 不算未知");
   pass("0% 与「没数据」分开", "有字段算比例、无字段标 unknown、显式 0 才是 0%");
 } catch (error) { fail("0% 与「没数据」分开", error); }
+
+console.log("\n[DD] 「最近一次」必须是最近那次请求，不能被更早的命中率顶替");
+try {
+  const { describeCache } = await import("../lib/routes.js");
+  const E = (cacheRate, model = "m", extra = {}) => ({ at: Date.now(), model, ms: 1000, chunks: 3, outcome: "ok", ...(cacheRate === undefined ? { cacheUnknown: true } : { cacheRate }), ...extra });
+
+  // 最新一次有数字
+  const hit = describeCache([E(0.8, "deepseek-flash")]);
+  assert.equal(hit.ok, true);
+  assert.match(hit.detail, /最近一次（deepseek-flash）命中 80%/, hit.detail);
+
+  // 最新一次没数据：不能拿前一条的 80% 冒充「最近一次」
+  const mixed = describeCache([E(0.8, "deepseek-flash"), E(undefined, "deepseek-v4.1-flash")]);
+  assert.equal(mixed.ok, true, "没数据不是故障");
+  assert.match(mixed.detail, /最近一次请求（deepseek-v4\.1-flash）上游没返回缓存信息/, mixed.detail);
+  assert.match(mixed.detail, /有缓存数据的 1 次平均 80%/, mixed.detail);
+
+  // 全都没数据
+  const none = describeCache([E(undefined, "a"), E(undefined, "b")]);
+  assert.match(none.detail, /最近 2 次请求上游都没返回缓存信息/, none.detail);
+
+  // 最新的数字是 0：要标 warn
+  const zero = describeCache([E(0.9, "old"), E(0, "new")]);
+  assert.equal(zero.ok, false);
+  assert.equal(zero.tone, "warn");
+  assert.match(zero.detail, /最近一次（new）没命中（0%）/, zero.detail);
+
+  // 空环：不生成这一项
+  assert.equal(describeCache([]), undefined);
+  pass("缓存行说最近那次", "最新无数据时说无数据，最新 0% 时标黄；不再被旧数字顶替");
+} catch (error) { fail("缓存行说最近那次", error); }
 
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never

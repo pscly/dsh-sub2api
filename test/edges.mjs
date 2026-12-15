@@ -3537,6 +3537,69 @@ try {
   pass("缓存行说最近那次", "最新无数据时说无数据，最新 0% 时标黄；不再被旧数字顶替");
 } catch (error) { fail("缓存行说最近那次", error); }
 
+console.log("\n[DE] 同步数与面板一致（别名折叠后），余额判定也认服务端原话");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const { looksBalanceBlocked } = await import("../lib/routes.js");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const cachePath = join(tmpdir(), `dsh-sub2api-foldcount-${process.pid}.json`);
+  const catalog = new ModelCatalog({
+    api: {
+      gatewayModels: async () => ({
+        data: [
+          { id: "deepseek-v4.1-flash", object: "model" },
+          { id: "deepseek/deepseek-v4.1-flash", object: "model" },
+          { id: "glm-5.3", object: "model" },
+        ],
+      }),
+    },
+    cachePath: () => cachePath,
+    visibleModels: () => [],
+    selection: () => [],
+    contextWindow: () => undefined,
+    defaultContextWindow: () => undefined,
+    apiBase: () => "https://example.test",
+    apiKey: async () => "sk-test",
+    logger: { info() {}, warn() {} },
+  });
+  const count = await catalog.refresh();
+  assert.equal(count, 2, `同名别名折叠后面板只有 2 行，同步数也应是 2，实际 ${count}`);
+  assert.equal(catalog.catalogue().length, count, "同步数与面板目录一致");
+
+  // 余额不足：code 在顶层是网关标准形态；只有 message 的代理/包装错误也得认出来
+  assert.equal(looksBalanceBlocked({ code: "INSUFFICIENT_BALANCE" }), true);
+  assert.equal(looksBalanceBlocked({ message: "Insufficient account balance" }), true);
+  assert.equal(looksBalanceBlocked({ message: "余额不足" }), true);
+  assert.equal(looksBalanceBlocked({ code: "empty_catalog", message: "上游没有返回任何模型" }), false);
+  assert.equal(looksBalanceBlocked(undefined), false);
+  pass("折叠计数与余额判定", "同步数=面板行数；余额不足两种写法都认");
+} catch (error) { fail("折叠计数与余额判定", error); }
+
+console.log("\n[DF] 目录换了一批模型后，旧的可选清单不能把选择器藏光");
+try {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const mk = (selection) => {
+    const cat = new ModelCatalog({
+      api: {}, cachePath: () => "/tmp/sel-prune.json", visibleModels: () => [],
+      selection: () => selection, contextWindow: () => undefined,
+      defaultContextWindow: () => undefined, apiKey: async () => undefined, logger: {},
+    });
+    cat.models = [{ id: "a", name: "a" }, { id: "b", name: "b" }];
+    return cat;
+  };
+
+  const allStale = mk(["old-1", "old-2"]);
+  assert.deepEqual(allStale.allowed(), [], "全是旧 id 时视为没选 → 显示全部");
+  assert.deepEqual(allStale.visible().map((m) => m.id), ["a", "b"], "与目录无关的旧选择不该把模型全藏掉");
+
+  const partial = mk(["a", "old-1"]);
+  assert.deepEqual(partial.allowed(), ["a"], "仍存在的 id 保留，消失的丢掉");
+  assert.deepEqual(partial.visible().map((m) => m.id), ["a"], "只显示还在目录里的已选模型");
+  pass("旧选择自动裁剪", "目录换了之后旧 id 被忽略；全空时回到显示全部");
+} catch (error) { fail("旧选择自动裁剪", error); }
+
 // Unmount every host created above: the plugin's background sync holds a 5-minute interval,
 // which kept the process alive after the last assertion (a run that "passed" but never
 // exited).

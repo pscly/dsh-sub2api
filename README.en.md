@@ -52,7 +52,7 @@ something breaks, start with the panel's diagnostics page or [Common errors](#co
 
 - [What it solves](#what-it-solves) · [Install](#install) · [Built-in model and default model](#built-in-model-and-default-model) · [Balance badge](#balance-badge-in-the-composer) · [Panel](#panel)
 - [Reasoning levels](#reasoning-levels) · [Commands and tools](#commands-and-tools) · [Security and privacy](#security-and-privacy) · [Key group](#put-the-users-key-in-a-chosen-group) · [Configuration](#configuration)
-- [Three things worth knowing](#three-things-worth-knowing) · [Where context windows come from](#where-context-windows-come-from) · [Unavailable models](#unavailable-models-stay-out-of-the-picker) · [Automatic retry](#automatic-retry) · [Deploying on a server](#deploying-on-a-server--docker)
+- [Three things worth knowing](#three-things-worth-knowing) · [Where context windows come from](#where-context-windows-come-from) · [Automatic retry](#automatic-retry) · [Deploying on a server](#deploying-on-a-server--docker)
 - [Common errors](#common-errors) · ["The reply just stops"](#the-reply-just-stops) · [Feedback](#feedback) · [Development](#development) · [License](#license) · [CHANGELOG](CHANGELOG.md)
 
 </details>
@@ -448,7 +448,7 @@ Cannot switch to sub2api/...: no context capacity; configure contextWindow on th
 Most upstreams return no `context_length` at all, so the plugin falls back through measured values and
 a default. The full order, the confidence of each step and the panel labels are in
 [Where context windows come from](#where-context-windows-come-from). **Over-claiming makes the
-upstream answer 400; under-claiming compacts early.** When unsure, let the panel measure the model.
+upstream answer 400; under-claiming compacts early.** When unsure, type a number into the panel.
 
 ## Where context windows come from
 
@@ -467,7 +467,6 @@ Resolution order, and what the panel shows for each:
 |---|---|---|---|
 | 1 | `contextWindow` config | 设置 | Forced globally |
 | 2 | Typed into the panel | 手填 | Per model |
-| 2 | Measured from the panel's button | 实测 | Per model, verified by probing |
 | 3 | Declared by `/v1/models` | 上游 | Believed when present |
 | 4 | **Measured table** `lib/model-registry.js` | 实测 | Probed on this gateway |
 | 4 | Open registry (LiteLLM) | 参考 | A hint only: it over- and under-claimed here |
@@ -495,40 +494,10 @@ Frequently asked values (the full 24 are in [docs/context-windows.md](docs/conte
 **Self-hosting caveat**: these measurements come from the default gateway. On another sub2api
 deployment, the same model id may route to a smaller upstream, so the panel downgrades built-in
 entries to 参考 instead of trusting them as 实测 (under-reporting avoids mid-conversation 400
-errors). Press "measure" once on your own gateway for exact numbers.
+errors). Type the right number into the panel when you need it.
 
-A model labelled 默认 in the panel simply was not measured (its upstream was unavailable); the panel
-lists those, and the number on the right can be edited.
-
-### Filling gaps with one click
-
-The model card lists the models whose real capacity is unknown, with a **measure** button: the plugin
-sends oversized requests with your current key and stores what it learns, effective immediately.
-**Rejected requests are not billed; the ones that succeed are** (a 1M model usually takes a handful
-of probes, a few hundred thousand input tokens in total). Models whose account is unusable are skipped
-and reported.
-
-If no account can serve a model at all, the repository has a batch path:
-
-```sh
-# 1) probe again (--only is optional, to restrict to specific models)
-node scripts/measure-context.mjs --key sk-... --out /tmp/ctx.json
-
-# 2) rebuild the table (first argument: open registry, second: measurements)
-node scripts/build-model-registry.mjs /tmp/lm_resume.json /tmp/ctx.json
-npm test && npm publish
-```
-
-## Unavailable models stay out of the picker
-
-A group's catalogue can include models that no configured account can actually serve, which otherwise
-fails only when you send a message. "Refresh models" therefore probes each model with a single-token
-request. Unroutable models (404 or 502) are removed from the conversation picker but stay visible in
-the panel alongside their failure reason, so nothing disappears without explanation.
-
-- A sweep costs a few dozen tokens and can be re-run from the panel on demand
-- **Timeouts stay visible**: image and video models never answer a chat probe, and keeping an
-  uncertain model is safer than hiding a working one
+A model labelled 默认 in the panel has no known capacity in any table; the number on the right can be
+edited by hand.
 
 ## Automatic retry
 

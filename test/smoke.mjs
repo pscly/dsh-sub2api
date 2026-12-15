@@ -274,79 +274,40 @@ try {
   fail("单模型上下文", error);
 }
 
-console.log("\n[6.72] 不可用的模型不进选择器");
+console.log("\n[6.72] 只要模型清单，不跑任何模型调用");
 try {
-  chatHooks.brokenModels = new Set(["glm-5.2"]);
+  // 这个功能曾经存在的两样东西都不该再有：可用性探测（每个模型一次 chat 请求）与容量测量
+  // （发超长提示词）。它们花的是用户余额。清单本身走 GET /v1/models，不计费。
+  let chatTouched = 0;
+  const prevHook = chatHooks.onChatBody;
+  chatHooks.onChatBody = (body) => { chatTouched += 1; prevHook?.(body); };
+
   const refreshed = await json(harness.base, "/api/sub2api/models/refresh", {});
-  assert.ok(refreshed.unavailable >= 1, `应至少发现一个不可用模型，实际 ${refreshed.unavailable}`);
+  assert.equal(refreshed.ok, true);
+  assert.equal(refreshed.unavailable, undefined, "刷新不该再带不可用清单");
+  assert.equal(chatTouched, 0, `刷新目录发出了 ${chatTouched} 次 chat 请求（应当 0 次）`);
+  assert.equal(refreshed.models.unavailable, undefined, "snapshot 里也不该有 unavailable");
 
-  const snap = refreshed.models;
-  assert.ok(
-    !snap.models.some((m) => m.id === "glm-5.2"),
-    "路由不通的模型不应出现在选择器里",
-  );
-  assert.ok(
-    snap.all.some((m) => m.id === "glm-5.2"),
-    "但目录里要留着，面板才能解释为什么少了它",
-  );
-  assert.deepEqual(
-    snap.unavailable.map((m) => m.id),
-    ["glm-5.2"],
-    "不可用列表要写明是哪个",
-  );
+  // 两条探测接口已删除
+  for (const path of ["/api/sub2api/models/health", "/api/sub2api/models/measure"]) {
+    const response = await fetch(harness.base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    assert.equal(response.status, 404, `${path} 应已删除，实际 ${response.status}`);
+  }
 
-  const { adapter } = host.registered.adapters[0];
-  const listed = await adapter.listModels("sub2api");
-  assert.ok(!listed.some((m) => m.id === "glm-5.2"), "选择器接口同样要排除");
+  // 模型坏不坏跟目录无关：一个网关说路由不通的模型，清单里照样列着
+  chatHooks.brokenModels = new Set(["glm-5.2"]);
+  const again = await json(harness.base, "/api/sub2api/models/refresh", {});
+  assert.ok(again.models.all.some((m) => m.id === "glm-5.2"), "目录照常列出模型");
+  assert.ok(again.models.models.some((m) => m.id === "glm-5.2"), "选择器也不再基于探测隐藏模型");
+  assert.equal(chatTouched, 0, "整个刷新过程仍应是 0 次 chat 请求");
 
   chatHooks.brokenModels = new Set();
-  const healed = await json(harness.base, "/api/sub2api/models/health", {});
-  assert.equal(healed.unavailable, 0, "恢复后应清零");
-  assert.ok(
-    healed.models.models.some((m) => m.id === "glm-5.2"),
-    "恢复后重新出现在选择器里",
-  );
-  pass("不可用模型自动隐藏，恢复后自动回来");
+  chatHooks.onChatBody = prevHook;
+  pass("目录只读不探", "刷新目录 0 次模型调用；health / measure 接口已删除");
 } catch (error) {
   chatHooks.brokenModels = new Set();
-  fail("可用性检查", error);
-}
-
-console.log("\n[6.75] 自动测量容量");
-try {
-  chatHooks.contextLimit = 200_000;
-  const before = await json(harness.base, "/api/sub2api/models");
-  const target = before.models.find((m) => m.id === "glm-5.2");
-
-  const result = await json(harness.base, "/api/sub2api/models/measure", { ids: ["glm-5.2"] });
-  assert.equal(result.measured.length, 1, "应当测到一个模型");
-  const measured = result.measured[0];
-  assert.ok(
-    measured.contextWindow >= 150_000 && measured.contextWindow <= 210_000,
-    `容量应在 20 万附近，实际 ${measured.contextWindow}`,
-  );
-
-  const after = await json(harness.base, "/api/sub2api/models");
-  const saved = after.models.find((m) => m.id === "glm-5.2");
-  // A probed value and a typed one both land in the override slot, and the panel labels
-  // them differently: evidence versus a claim.
-  assert.equal(saved.contextSource, "measured", "测量结果要标成实测，而不是手填");
-  assert.equal(saved.contextWindow, measured.contextWindow);
-  assert.ok(target, "测前模型存在");
-
-  // A manual edit over the same model takes the provenance back to "typed".
-  const edited = await json(harness.base, "/api/sub2api/models/context", {
-    id: "glm-5.2",
-    contextWindow: 180_000,
-  });
-  const changed = edited.models.models.find((m) => m.id === "glm-5.2");
-  assert.equal(changed.contextSource, "panel", "手填的值不能继续标成实测");
-
-  chatHooks.contextLimit = undefined;
-  pass("测得的容量写回面板", `${Math.round(measured.contextWindow / 1000)}k，手填后改回 panel`);
-} catch (error) {
-  chatHooks.contextLimit = undefined;
-  fail("自动测量容量", error);
+  chatHooks.onChatBody = undefined;
+  fail("目录只读不探", error);
 }
 
 console.log("\n[6.8] 诊断");

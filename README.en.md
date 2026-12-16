@@ -14,6 +14,8 @@ Use your active profile in place of `web`. Restart that DSH process, open **Sett
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
+**Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum.
+
 **Check every device and running process.** Automatic availability and context probes were removed in 0.16.90. Starting with 0.16.93 the plugin handles automatic session titles locally by default, disables automatic chat retries and leaves the host's default model unchanged on install. Existing selections remain under your control.
 
 An upgrade can require a fresh sign-in if local records cannot confirm which site owns the old session. Check the domain and use your existing account. You do not need to register or pay again.

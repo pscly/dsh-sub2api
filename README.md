@@ -14,6 +14,8 @@ dsh plugin --profile web add dsh-sub2api@latest
 
 在已有的 profile 上运行 `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0`，可核对这两个包的本地版本。面板与命令显示的版本不一致时，请检查是否连到了另一台设备、另一个 profile，或仍在运行的旧进程。
 
+**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）和 `logout`（旧退出逻辑）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
+
 **安装后仍显示旧版？** 部分 DSH 使用的 pnpm 会等待新包发布满 24 小时，期间 `@latest` 可能仍选中上一版。建议保留校验设置，等待期结束后重新升级。可到[最新发布说明](https://github.com/pscly/dsh-sub2api/releases/latest)核对版本与安装包校验值。
 
 **从旧版升级时，请检查所有设备和仍在运行的进程。** 0.16.90 已移除可产生扣费的自动模型探测与上下文测量。0.16.93 起，插件默认在本机处理 DSH 自动会话标题，不主动重发断开的对话，也不会在安装时改写默认模型。旧版本已保存的默认模型仍由你在 DSH 中管理。

@@ -235,7 +235,12 @@ function rechargeFixture(state, onRecharge) {
     useState(initial) {
       const index = cursor++;
       if (first) slots[index] = typeof initial === "function" ? initial() : initial;
-      return [slots[index], (value) => { slots[index] = value; }];
+      return [slots[index], (value) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }];
+    },
+    useRef(initial) {
+      const index = cursor++;
+      if (first) slots[index] = { current: initial };
+      return slots[index];
     },
     useEffect(effect) { if (first) effects.push(effect); },
   };
@@ -305,14 +310,14 @@ const pricing = { rechargeMultiplier: 2, rechargeTiers: [{ minYuan: 100, rate: 0
 try {
   const tab = rechargeFixture(pricing);
   tab.render();
-  for (const [yuan, expected] of [[50, "¥100.00"], [100, "¥240.00"], [200, "¥480.00"]]) {
+  for (const [yuan, expected] of [[50, "100.00 额度"], [100, "240.00 额度"], [200, "480.00 额度"]]) {
     const tile = tab.tile(yuan);
-    assert.equal(tile.children[1].children[0], `得 ${expected}`);
+    assert.equal(tile.children[1].children[0], `约 ${expected}`);
     tile.props.onClick();
     tab.render();
     assert.equal(tab.credit(), expected);
   }
-  pass("充值预设与选中预估均保留到分", "100 → 222.22，200 → 444.44");
+  pass("充值预设与选中预估均保留到分", "100 → 240.00，200 → 480.00");
 } catch (error) { fail("充值预设与选中预估", error); }
 
 console.log("\n[client] 没读到支付站价格表时必须标明是估算");
@@ -344,7 +349,7 @@ try {
   window.open = (...args) => { opened.push(args); return { location: {} }; };
   const tab = rechargeFixture(pricing, (yuan) => { orders.push(yuan); return { url: "/checkout" }; });
   tab.render();
-  for (const [input, expected] of [["99.999", "—"], ["99.99", "¥199.98"]]) {
+  for (const [input, expected] of [["99.999", "—"], ["99.99", "199.98 额度"]]) {
     tab.field().onChange({ target: { value: input } });
     tab.render();
     assert.equal(tab.field().value, input);
@@ -364,20 +369,25 @@ try {
   tab.render();
   // The default amount is the smallest preset (10), not a number baked into the component:
   // on a site whose presets start at 50, a hardcoded 20 left no tile looking selected.
-  assert.equal(tab.credit(), "¥30.00");
+  assert.equal(tab.credit(), "30.00 额度");
+  // React runs mount effects before a user interaction and preserves refs.
+  // Hold the network response until the user has actively selected ¥100.
+  let deliver;
+  globalThis.fetch = () => new Promise((resolve) => { deliver = resolve; });
+  const cleanups = tab.effects.map((effect) => effect());
+  tab.render();
   tab.tile(100).props.onClick();
   tab.render();
-  assert.equal(tab.credit(), "¥250.00");
-  globalThis.fetch = async () => Response.json({ ok: true, data: {
+  assert.equal(tab.credit(), "250.00 额度");
+  deliver(Response.json({ ok: true, data: {
     source: "live", multiplier: 4, tiers: [{ minYuan: 80, rate: 0.2 }], presets: [10, 80],
-  } });
-  const cleanups = tab.effects.map((effect) => effect());
+  } }));
   await new Promise((resolve) => setImmediate(resolve));
   tab.render();
   assert.equal(tab.tile(100), undefined);
-  assert.equal(tab.tile(10).children[1].children[0], "得 ¥40.00");
-  assert.equal(tab.tile(80).children[1].children[0], "得 ¥400.00");
-  assert.equal(tab.credit(), "¥500.00");
+  assert.equal(tab.tile(10).children[1].children[0], "约 40.00 额度");
+  assert.equal(tab.tile(80).children[1].children[0], "约 400.00 额度");
+  assert.equal(tab.credit(), "500.00 额度");
   for (const cleanup of cleanups) cleanup?.();
   pass("自定义费率生效，live 返回后覆盖档位、基础倍率与预设");
 } catch (error) { fail("充值定价优先级", error); }

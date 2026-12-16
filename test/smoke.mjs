@@ -67,6 +67,7 @@ apply(host.ctx, {
   apiBase: sub2apiBase,
   payBase,
   keyName: "dsh",
+  retries: 2, // Explicit opt-in for section 7.6. The shipping default is zero.
   modelsCachePath: cachePath,
   panelPath,
   selectionPath,
@@ -352,8 +353,7 @@ try {
 
   // The same request must leave a trace in the diagnostic ring: that record is what turns
   // "the reply just stopped" into a lookup instead of a guess.
-  const { recentStreams } = await import("../lib/adapter.js");
-  const last = recentStreams().at(-1);
+  const last = adapter.recentStreams().at(-1);
   assert.equal(last?.outcome, "ok", `最近一次流应当是正常结束，实际 ${last?.outcome}`);
   assert.equal(last?.model, "glm-5.2");
   assert.ok(Number(last?.chunks) >= chunks.length - 1, `分片数应当被记下：${last?.chunks}`);
@@ -414,7 +414,7 @@ try {
   fail("额度单位", error);
 }
 
-console.log("\n[7.6] 连接中断自动重试");
+console.log("\n[7.6] 显式开启后首字前的连接中断重试");
 try {
   const { adapter } = host.registered.adapters[0];
   const ask = async () => {
@@ -498,9 +498,11 @@ try {
 console.log("\n[9] 充值链接（一级降级路径）");
 try {
   const link = await json(harness.base, "/api/sub2api/recharge/link", {});
-  assert.match(link.url, /user_id=\d+/);
-  assert.match(link.url, /token=tok-/);
-  pass("生成带身份的重充链接");
+  assert.equal(new URL(link.url).origin, new URL(sub2apiBase).origin);
+  assert.equal(new URL(link.url).search, "");
+  assert.equal(link.destination, "account");
+  assert.doesNotMatch(JSON.stringify(link), /user_id|token=|tok-/);
+  pass("网页入口不携带身份或访问令牌");
 } catch (error) {
   fail("充值链接", error);
 }

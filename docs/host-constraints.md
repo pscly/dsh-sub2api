@@ -29,14 +29,7 @@ Failed plugins (1):
 
 注意失败点在 `credentials` 插件，不在我们自己的插件里，报错里完全看不到本插件的名字。
 
-**做法**：把 profile 并进 scope 段（`llm-sub2api-pf1/session`），并且净化名字：
-
-```js
-const safe = profile.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
-const scope = safe === "" ? "llm-sub2api" : `llm-sub2api-${safe}`;
-```
-
-净化失败就退回共享键：共用一份记录是坏事，起不来更坏。
+**当前实现**将 profile 并入 scope 段。常规名字沿用 `llm-sub2api-pf1/session`。非常规名字用单独的哈希后缀，避免大小写、中文和标点在字符替换后发生碰撞。缺少 profile 的旧工具保留无后缀的形式。迁移由凭据库内的所有者标记约束。
 
 ---
 
@@ -95,14 +88,7 @@ readRecord / describeRecord / listRecords / modifyRecord / deleteRecord
 
 > `[AE]` 断言两者相等。
 
-当前的两处数字（本节写死过一次，就漂过一次，所以直接列出来）：
-
-| 位置 | 值 | 谁在用 |
-|---|---|---|
-| `engines.dsh` 与 `dsh.compatibility.dsh` | `>=0.2.1-rc.2 <0.3.0` | 宿主判定与商店 |
-| `peerDependencies` 的 `@deepseek-ai/dsh-*` | `>=0.2.2-rc.1 <0.3.0` | 只是共享实例的声明，判定时被忽略 |
-
-两者下限不同是故意的：`engines.dsh` 管「装得进」，peers 标的是这套宿主 API 从哪版开始有。0.2.1 上可能装得进，但没有 `registerConfigurableProviders`，表现为面板正常、provider 没注册。对外文案（README）必须引用 `engines.dsh` 这一行，`[CA]` 会核对它逐字出现在 README 里。
+宿主和商店使用 `>=0.2.1-rc.2 <0.3.0`。npm 对预发布版本按版本元组判断，peers 另列 0.2.1、0.2.2、0.2.3 和 0.3.0 的预发布范围。DSH 通过宿主解析器提供共享依赖，不能仅凭 profile 内 npm 的 peer 提示判断激活失败。启动后核对 provider、设置页和首条对话。`[CF]` 核对 README 中的兼容区间。
 
 ---
 
@@ -134,23 +120,11 @@ Docker 里跑时如果忘了这一步，端口映射是通的、但转发不到�
 
 ---
 
-## 7. 面板要能从别的机器访问，就不能只认回环
+## 7. 面板认证与远程部署
 
-我们自己的路由原来要求 `socket.remoteAddress` 是回环。本机这么写没问题，但把 DSH 放到 Docker、服务器或隧道后面就全挂，面板会显示
+每条插件路由要求 DSH 身份。0.3 的服务器先验证 Peer。旧版本由插件调用宿主 connection 服务验证。验证服务缺失时拒绝处理。插件独立检查来源、HTTP 方法、内容类型和请求大小。本机回环地址不代表已完成登录。
 
-```
-面板无法连接插件后端 forbidden: loopback-only
-```
-
-**做法**：放行回环或同源（`Origin`/`Referer` 的 host 等于 `Host`）。跨站页面伪造不了同源，写接口仍然要求 `application/json`，CSRF 防护不变。
-
-同样的问题还出在 CSRF 检查里：把 `Origin` 的 hostname 和白名单 `['127.0.0.1','localhost','::1']` 比对，结果远程浏览器的所有写操作都返回
-
-```
-415 unsupported media type: expected application/json
-```
-
-提示语和真实原因完全对不上，这里同样改成与 `Host` 比较。
+远程部署保持 DSH 的登录保护，正确转发协议与 Host。`strictHost` 可进一步限制主机。调试时请从已登录的 DSH 页面进入，避免通过外部页面复制会话令牌。
 
 ---
 

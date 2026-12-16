@@ -17,13 +17,3 @@
         # 本站对外的聚合分组。插件会给每个用户在这个分组里建密钥；分组名不存在时
         # 自动回落到按平台挑组，所以自建网关装了也不会被这条挡住。
         keyGroup: "-用户-"
-# 新会话的默认模型。
-#
-# 写在**包内补丁**里，而不是运行时调 `agentDefaultModel.saveSelection()` 写进 profile：
-#   - 装了这个插件就默认用它，卸载后这条随 bundle 一起消失（写进 profile 的会留下，
-#     卸载后每条消息都报 `no adapter registered for provider "sub2api"`）；
-#   - profile 自己的补丁层在 bundle 之后应用，所以用户后来手动改过默认模型仍然优先。
-- id: agent-default-model
-  config:
-    provider: sub2api
-    model: deepseek-flash

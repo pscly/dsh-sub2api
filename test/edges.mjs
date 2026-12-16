@@ -175,7 +175,7 @@ try {
     // Balance and dead-key bodies are the two the plugin can explain, so they no longer
     // come back verbatim; the other shapes below still do.
     [{ code: "INSUFFICIENT_BALANCE", message: "Insufficient account balance" }, 403,
-      "余额不足，站点不给调用模型。打开 设置 → dsh-sub2api 点「去充值」，到账后会自动恢复。"],
+      "账户余额不足，站点拒绝了本次模型调用。打开 设置 → dsh-sub2api 的「充值」标签去充值，到账后再重试。"],
     [{}, 500, "HTTP 500"],
   ];
   for (const [body, status, expected] of shapes) {
@@ -376,7 +376,7 @@ try {
   assert.ok(first.length <= 120, `status 第一行太长会被截断：${first}`);
 
   // 余额不足时不能把一整段「去充值」塞进同一行，那会把前面三个数挤出去
-  catalog.lastError = { code: "INSUFFICIENT_BALANCE", message: "余额不足，站点不给调用模型。打开 设置 → dsh-sub2api 点「去充值」，到账后会自动恢复。", at: Date.now() };
+  catalog.lastError = { code: "INSUFFICIENT_BALANCE", message: "账户余额不足，站点拒绝了本次模型调用。打开 设置 → dsh-sub2api 的「充值」标签去充值，到账后再重试。", at: Date.now() };
   const blocked = String((await definition.handler({ rawInput: "status" })).text);
   assert.match(blocked, /模型目录 待充值/, `余额不足要说短话：${blocked}`);
   assert.ok(blocked.length <= 120, `带错误时一行也太长了：${blocked.length} 字`);
@@ -427,7 +427,7 @@ try {
   fail("延迟注册 webServer", error);
 }
 
-console.log("\n[N] 安装后把默认模型换成 sub2api/deepseek-flash（只做一次）");
+console.log("\n[N] 安装和目录刷新不改用户默认模型");
 try {
   const { mkdtemp } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -452,19 +452,13 @@ try {
     return { host, saved };
   };
 
-  // A host that already has a default keeps it: the plugin's own default now rides in the package
-  // patch (so it vanishes with the bundle), and writing `saveSelection()` here is what used to
-  // replace the user's provider before they had even logged in — and to survive an uninstall as
-  // `no adapter registered for provider "sub2api"`.
   const first = makeHost({ provider: "deepseek", model: "deepseek-chat" });
   await new Promise((resolve) => setTimeout(resolve, 120));
   assert.deepEqual(first.saved, [], "用户已经有默认模型时不得改写");
 
-  // Nothing claims the selection: fill the empty seat rather than leaving the host's default
-  // pointing at a provider this install replaced.
   const empty = makeHost(undefined);
   await new Promise((resolve) => setTimeout(resolve, 120));
-  assert.deepEqual(empty.saved, [{ provider: "sub2api", model: "deepseek-flash" }], "空位时才补上默认模型");
+  assert.deepEqual(empty.saved, [], "尚未选择时也保留用户决定权");
 
   // The flag is on disk, so a restart must not fight a deliberate choice.
   const second = makeHost({ provider: "anthropic", model: "claude" });
@@ -500,16 +494,13 @@ try {
     modelsCachePath: cache,
   });
   await new Promise((resolve) => setTimeout(resolve, 150));
-  // The rule is "never point at a model the gateway does not serve", not "do nothing":
-  // 0.16.65 picks something from the catalogue instead of leaving the host on a provider
-  // that is not this one. Here the catalogue has only glm-5.3, so that is the answer.
   assert.deepEqual(
     savedHosted,
     [],
-    "已有默认模型时，即使网关缺 deepseek-flash 也不改写（改写只发生在空位上）",
+    "已有默认模型时，即使网关缺 deepseek-flash 也不改写",
   );
 
-  pass("默认模型不抢用户的设置", "只在默认模型为空时补上；包内补丁负责安装期默认，卸载即消失");
+  pass("默认模型不抢用户的设置", "安装时不写默认模型，即使当前尚未选择");
 } catch (error) {
   fail("默认模型切换", error);
 }
@@ -1157,7 +1148,15 @@ try {
 
 console.log("\n[BS] 流式结果要能被事后查清");
 try {
-  const { recentStreams } = await import("../lib/adapter.js");
+  const { Sub2ApiAdapter } = await import("../lib/adapter.js");
+  const adapter = new Sub2ApiAdapter({ session: () => ({ requireApiKey: async () => "fixture" }) });
+  adapter.service = {
+    routes: () => [{ models: [{ id: "m" }] }],
+    async *stream() { yield { type: "text-delta", text: "x" }; },
+  };
+  for (let i = 0; i < 9; i++) for await (const _ of adapter.stream({ model: "m", messages: [] })) { /* drain */ }
+  const recentStreams = () => adapter.recentStreams();
+  assert.equal(recentStreams().length, 8);
   const { Sub2ApiError } = await import("../lib/util.js");
 
   // The end-to-end assertion lives in the smoke suite, where a request actually streams.
@@ -1301,7 +1300,7 @@ try {
     .requireApiKey().then(() => "意外成功").catch((error) => error);
   assert.equal(keyless.code, "no_api_key", `code=${keyless.code}`);
   assert.match(String(keyless.message), /已登录，当前配置缺少 API 密钥/, String(keyless.message));
-  assert.match(String(keyless.message), /「创建」/, "要指向创建这个动作");
+  assert.match(String(keyless.message), /「创建密钥」/, "缺少密钥时要指向实际的「创建密钥」按钮");
 
   // Not signed in at all: the fix is logging in.
   const anonymous = await make(undefined)
@@ -1477,7 +1476,7 @@ try {
   assert.match(client, /const CALL_TIMEOUT_MS = \d+/, "要有一个默认时限");
   assert.match(client, /new AbortController\(\)/, "要能取消");
   assert.match(client, /clearTimeout\(timer\)/, "结束后要清掉计时器，否则会拖住进程");
-  assert.match(client, /等太久了/, "超时要有可读的一句话");
+  assert.match(client, /请求超时|等太久了/, "超时要有可读的一句话");
 
   // Long operations must opt out of the short default, or they would be cancelled while
   // the host is still legitimately working.
@@ -1485,8 +1484,12 @@ try {
   for (const endpoint of ["/auth"]) {
     const at = client.indexOf(`call("${endpoint}"`);
     assert.ok(at > 0, `找不到 ${endpoint} 调用`);
-    const line = client.slice(at, client.indexOf(")", at) + 1);
-    assert.match(line, /timeoutMs: \d+/, `${endpoint} 需要自己的时限：${line.slice(0, 60)}`);
+    // The request body can call expectedFence(...); the first closing paren
+    // no longer ends the call. Bound the match to the actual statement.
+    const statement = client.slice(at, client.indexOf(";", at));
+    const timeout = Number(statement.match(/timeoutMs:\s*([\d_]+)/)?.[1]?.replaceAll("_", ""));
+    const normal = Number(client.match(/const CALL_TIMEOUT_MS = ([\d_]+)/)?.[1]?.replaceAll("_", ""));
+    assert.ok(timeout > normal && timeout <= 180000, `${endpoint} 需要比默认时限长且有上限的超时`);
   }
 
   pass("面板超时", "默认 45 秒，耗时操作自行放宽");
@@ -1632,7 +1635,7 @@ try {
   // Poll interval the README quotes.
   if (readme.includes("45 秒")) assert.match(client, /45000/, "README 说 45 秒，代码里要有 45000");
   // Search box threshold.
-  if (readme.includes("超过 4 个模型")) assert.match(client, /length > 4/, "README 说超过 4 个，代码要一致");
+  if (readme.includes("4 个或更多站点模型")) assert.match(client, /realAll\.length >= 4/, "站点模型达到 4 个后显示搜索");
   // Tier arithmetic the README spells out.
   assert.match(constants, /DEFAULT_RECHARGE_MULTIPLIER = 2/, "五折 = 2 倍");
   assert.match(constants, /minYuan: 100/, "满 100 的档位要存在");
@@ -1746,7 +1749,8 @@ try {
   for (const [name, text] of [["README.md", readme], ["README.en.md", readmeEn]]) {
     const cited = [...new Set([...text.matchAll(/\| (0\.16\.\d+)/g)].map((m) => m[1]))];
     assert.ok(cited.length >= 10, `${name} 的变化表太短：${cited.length} 条`);
-    const missing = cited.filter((version) => !log.includes(`## ${version}\n`));
+    const headings = new Set([...log.matchAll(/^## (0\.16\.\d+)(?: \(\d{4}-\d{2}-\d{2}\))?$/gm)].map((m) => m[1]));
+    const missing = cited.filter((version) => !headings.has(version));
     assert.deepEqual(missing, [], `${name} 引用了 CHANGELOG 里没有的版本：${missing.join(",")}`);
   }
 
@@ -2178,35 +2182,20 @@ try {
 
 console.log("\n[AL] 凭据键与引用的语法必须被遵守");
 try {
-  const { readFile } = await import("node:fs/promises");
-  const source = await readFile(new URL("../lib/sub2api/session.js", import.meta.url), "utf8");
-
-  // Both grammars come from the host's credentials package: a record key is exactly
-  // "<scope>/<id>" with each segment matching /^[a-z][a-z0-9-]*$/, and a ref matches
-  // /^[A-Za-z_][A-Za-z0-9_]*$/. Breaking the first does not degrade — it throws while
-  // parsing the document, so dsh refuses to boot at all. Measured: a key written as
-  // "llm-sub2api/pf1/session" took the next start down with
-  // 'credential key "..." must be "<scope>/<id>"'.
-  const SEG = /^[a-z][a-z0-9-]*$/;
-  const keyFor = (profile) => {
-    const safe = typeof profile === "string"
-      ? profile.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "")
-      : "";
-    const scope = safe === "" ? "llm-sub2api" : `llm-sub2api-${safe}`;
-    return `${scope}/session`;
-  };
-  for (const name of ["web", "pf1", "My_Work", "测试", "", undefined, "-x-"]) {
-    const key = keyFor(name);
-    const parts = key.split("/");
-    assert.equal(parts.length, 2, `「${name}」产出了 ${key}`);
-    assert.ok(SEG.test(parts[0]) && SEG.test(parts[1]), `「${name}」的段名非法：${key}`);
+  const { SessionStore } = await import("../lib/sub2api/session.js");
+  const { resolveConfig } = await import("../lib/config.js");
+  const seen = new Set();
+  for (const name of ["web", "pf1", "My_Work", "测试", "演示", "", "-x-"]) {
+    const creds = createFakeCredentials();
+    const ref = resolveConfig({}, name).apiKeyEnv;
+    assert.match(ref, /^[A-Za-z_][A-Za-z0-9_]*$/);
+    const session = new SessionStore({ credentials: () => creds, profile: () => name, apiKeyEnv: () => ref });
+    await session.write({ accessToken: "demo" });
+    const [key] = creds._records.keys();
+    assert.match(key, /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/);
+    assert.ok(!seen.has(key), "不能在不同 profile 间共用凭据");
+    seen.add(key);
   }
-  // Different profiles must not collide.
-  assert.notEqual(keyFor("pf1"), keyFor("pf2"));
-  assert.notEqual(keyFor("pf1"), keyFor(undefined));
-  // The implementation must agree with this rule, not merely exist.
-  assert.match(source, /\[\^a-z0-9-\]/i, "session.js 里应有净化逻辑");
-
   pass("凭据语法", "任意 profile 名都产出一斜杠、小写段");
 } catch (error) { fail("凭据语法", error); }
 
@@ -2392,17 +2381,17 @@ try {
 
   // The Docker / home-server case: the browser is on another machine, so the
   // socket is not loopback, but the page came from this same DSH.
-  assert.equal(ok({ host: "192.168.3.6:3085", origin: "http://192.168.3.6:3085" }), true);
+  assert.equal(ok({ host: "192.0.2.16:3085", origin: "http://192.0.2.16:3085" }), true);
   assert.equal(ok({ host: "dsh.example.com", origin: "https://dsh.example.com" }), true);
   // Behind a proxy that rewrites Host, Referer is the same answer.
   assert.equal(ok({ host: "dsh.example.com", referer: "https://dsh.example.com/settings" }), true);
 
   // A page on another site must not reach the routes.
-  assert.equal(ok({ host: "192.168.3.6:3085", origin: "https://evil.example" }), false);
+  assert.equal(ok({ host: "192.0.2.16:3085", origin: "https://evil.example" }), false);
   // Nor may it hide behind a null or missing origin.
-  assert.equal(ok({ host: "192.168.3.6:3085", origin: "null" }), false);
-  assert.equal(ok({ host: "192.168.3.6:3085" }), false);
-  assert.equal(ok({ origin: "http://192.168.3.6:3085" }), false);
+  assert.equal(ok({ host: "192.0.2.16:3085", origin: "null" }), false);
+  assert.equal(ok({ host: "192.0.2.16:3085" }), false);
+  assert.equal(ok({ origin: "http://192.0.2.16:3085" }), false);
 
   pass("同源判定", "远程可用，跨站拒绝");
 } catch (error) { fail("同源判定", error); }
@@ -2814,14 +2803,8 @@ try {
   assert.match(client, /state\.sessionExpired === true/, "要读 sessionExpired 并给出重新登录入口");
   assert.match(client, /重新登录/);
 
-  // The copy button must arm its hide timer *before* it touches the clipboard: in a
-  // non-secure context `navigator.clipboard` is undefined, and the old order left the
-  // plaintext key on screen until the tab closed.
-  const copyAt = client.indexOf("const copy = async () => {");
-  const timerAt = client.indexOf("hideTimer.current = setTimeout", copyAt);
-  const clipboardAt = client.indexOf("await navigator.clipboard.writeText", copyAt);
-  assert.ok(copyAt > 0 && timerAt > 0 && clipboardAt > 0, "拷贝逻辑要还在");
-  assert.ok(timerAt < clipboardAt, "自动隐藏必须排在写剪贴板之前");
+  // Copy no longer expands the key. test/safety.mjs exercises the actual
+  // copy and reveal handlers with a denied clipboard and a controlled clock.
 
   // "Uncheck everything and save" used to send an empty list, which the store reads as
   // "show everything" — the exact opposite.
@@ -2833,7 +2816,7 @@ try {
   );
 
   // A blocked popup used to be reported as an opened payment page.
-  assert.match(client, /order\.opened === false/, "要区分订单已建但支付页没打开");
+  assert.match(client, /(?:order|activeOrder)\??\.opened === false/, "要区分订单已建但支付页没打开");
   assert.match(client, /拦截/);
   pass("客户端行为守门", "四项都有对应的代码路径");
 } catch (error) { fail("客户端行为守门", error); }
@@ -3115,23 +3098,13 @@ try {
   pass("链接粘贴容错", "带查询串的整条链接能取出 token");
 } catch (error) { fail("链接粘贴容错", error); }
 
-console.log("\n[CM] 目录换血后，默认模型不能指着已消失的内置模型");
+console.log("\n[CM] 默认模型的选择权归用户");
 try {
-  const { BUILTIN_MODEL, PROVIDER } = await import("../lib/constants.js");
-  const { readFile: readSrc } = await import("node:fs/promises");
-  const source = await readSrc(new URL("../lib/index.js", import.meta.url), "utf8");
-  assert.match(source, /ensureDefaultModelResolvable/, "要有个兜底函数");
-  // 只碰自己的 selection：别人的选择不许改
-  assert.match(source, /current\?\.provider !== PROVIDER/, "不是本插件的选择就不动");
-  // 目录里还有内置模型就优先用它，否则用第一个
-  assert.match(source, /ids\.includes\(BUILTIN_MODEL\.id\) \? BUILTIN_MODEL\.id : ids\[0\]/, "优先内置，其次第一个");
-  // 刷新目录后必须调用
-  assert.match(source, /refreshCatalog:[\s\S]{0,200}ensureDefaultModelResolvable/, "刷新后要校正");
-  // 服务句柄要在 inject 回调里拿，外面的 optional(ctx, ...) 是 undefined——那正是第一次没生效的原因
-  assert.match(source, /defaultModelService = service/, "要在 inject 里记住服务句柄");
-  assert.ok(!/ensureDefaultModelResolvable[\s\S]{0,400}optional\(ctx, "agentDefaultModel"\)/.test(source), "校正函数不能从外部作用域取服务");
-  pass("默认模型不悬空", `${PROVIDER}/${BUILTIN_MODEL.id} 消失后改指目录里的第一个`);
-} catch (error) { fail("默认模型不悬空", error); }
+  const { readFile } = await import("node:fs/promises");
+  const patch = await readFile(new URL("../cordis.patch.yml", import.meta.url), "utf8");
+  assert.doesNotMatch(patch, /id:\s*agent-default-model/);
+  pass("用户选择默认模型", "安装时不改默认模型");
+} catch (error) { fail("用户选择默认模型", error); }
 
 console.log("\n[CN] 登录被拒时，两条提示不能自相矛盾");
 try {
@@ -3139,9 +3112,11 @@ try {
   const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
   // 站点对「密码错」与「没这个账号」回同一句话，插件没有能力区分，就不能两句话一起说。
   assert.ok(!/这个账号在站点上不存在/.test(client), "不能再断言「账号不存在」");
-  assert.match(client, /站点只回答「账号或密码不正确」/, "要说明站点不区分两种情况");
-  assert.match(client, /已经注册过/, "要给出「改密码再试」这条路");
-  assert.match(client, /确实是新邮箱/, "也要给出「注册」这条路");
+  assert.match(client, /站点不区分密码错误或尚未注册|站点只回答「账号或密码不正确」/, "要说明站点不区分两种情况");
+  assert.match(client, /已注册请核对密码|已经注册过/, "要给出「改密码再试」这条路");
+  assert.match(client, /新邮箱可前往注册页确认密码注册/, "新用户须明确确认注册");
+  assert.match(client, /onClick:\s*\(\) => switchMode\("register", false\)/, "切换到注册表单不应直接提交密码");
+  assert.match(client, /去站点注册/, "开启网页验证时应提供站点注册入口");
   pass("登录被拒措辞", "一条提示说清两种可能，不再自相矛盾");
 } catch (error) { fail("登录被拒措辞", error); }
 
@@ -3188,11 +3163,13 @@ pass("诊断分清谁的责任", "5xx 归到站点故障，不冤枉密钥，也
 
 console.log("\n[CP] 站点 5xx 之后的重试间隔，要比「这组没模型」短");
 try {
-  const { readFile: readSrc } = await import("node:fs/promises");
-  const source = await readSrc(new URL("../lib/routes.js", import.meta.url), "utf8");
-  assert.match(source, /siteFailure \? 20000 : 120000/, "5xx 用短退避，无模型仍用长退避");
-  assert.match(source, /Number\(catalog\.lastError\?\.status \?\? 0\) >= 500/, "按状态码区分");
-  pass("5xx 退避", "维护结束后 20 秒内重新同步，不必等两分钟");
+  const { catalogRetryDelay } = await import("../lib/routes.js");
+  assert.equal(catalogRetryDelay(502), 20000, "临时错误短退避");
+  assert.equal(catalogRetryDelay("503"), 20000);
+  assert.equal(catalogRetryDelay(), 120000, "空目录使用长退避");
+  assert.equal(catalogRetryDelay(403), 120000);
+  assert.equal(catalogRetryDelay(429), 300000, "尊重站点限流");
+  pass("5xx 退避", "临时错误 20 秒后可重试，限流等待 5 分钟");
 } catch (error) { fail("5xx 退避", error); }
 
 console.log("\n[CQ] 首屏骨架要有字，不能只有灰块");
@@ -3404,7 +3381,7 @@ try {
   const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
   // 环境信息本来就该能单独复制；空文本框时按钮 disabled 等于没有这个功能
   assert.ok(!/onClick: copy, disabled: text\.trim\(\) === ""/.test(client), "空文本时不该禁用");
-  assert.match(client, /h\(Button, \{ onClick: copy \}/, "按钮要始终可点");
+  assert.match(client, /h\(Button, \{ (?:size: "sm", )?onClick: copy \}/, "按钮要始终可点");
   pass("复制内容始终可点", "空文本框时也能复制环境信息");
 } catch (error) { fail("复制内容始终可点", error); }
 
@@ -3457,8 +3434,7 @@ try {
   });
   adapterInstance.service = fake;
   for await (const _ of adapterInstance.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
-  const { recentStreams } = await import("../lib/adapter.js");
-  const last = recentStreams().at(-1);
+  const last = adapterInstance.recentStreams().at(-1);
   assert.equal(last.cacheReadTokens, 800, JSON.stringify(last));
   assert.equal(last.inputTokens, 200);
   assert.equal(last.cacheRate, 0.8, `命中率应 0.8，实际 ${last.cacheRate}`);
@@ -3467,7 +3443,7 @@ try {
 
 console.log("\n[DC] 上游没给缓存字段时，要说「没有数据」而不是编一个 0%");
 try {
-  const { Sub2ApiAdapter, recentStreams } = await import("../lib/adapter.js");
+  const { Sub2ApiAdapter } = await import("../lib/adapter.js");
   const mk = (usageChunk) => {
     const a = new Sub2ApiAdapter({
       ctx: { get: () => undefined },
@@ -3486,21 +3462,21 @@ try {
   // 有缓存字段：算出比例
   const withField = mk({ type: "usage", usage: { inputTokens: 200, cacheReadTokens: 800, outputTokens: 5 } });
   for await (const _ of withField.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
-  const hit = recentStreams().at(-1);
+  const hit = withField.recentStreams().at(-1);
   assert.ok(Math.abs(hit.cacheRate - 0.8) < 1e-9, `应 0.8，实际 ${hit.cacheRate}`);
   assert.ok(hit.cacheUnknown !== true);
 
   // 没有缓存字段：标记 unknown，不编 0
   const noField = mk({ type: "usage", usage: { inputTokens: 32, outputTokens: 3 } });
   for await (const _ of noField.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
-  const miss = recentStreams().at(-1);
+  const miss = noField.recentStreams().at(-1);
   assert.equal(miss.cacheUnknown, true, JSON.stringify(miss));
   assert.equal(miss.cacheRate, undefined, "没有数据就不能算比例");
 
   // 明确给 0：那是真 0%
   const explicitZero = mk({ type: "usage", usage: { inputTokens: 100, cacheReadTokens: 0, outputTokens: 3 } });
   for await (const _ of explicitZero.stream({ provider: "sub2api", model: "m", messages: [] })) { /* drain */ }
-  const zero = recentStreams().at(-1);
+  const zero = explicitZero.recentStreams().at(-1);
   assert.equal(zero.cacheRate, 0, "显式 0 要算成 0%");
   assert.ok(zero.cacheUnknown !== true, "显式 0 不算未知");
   pass("0% 与「没数据」分开", "有字段算比例、无字段标 unknown、显式 0 才是 0%");

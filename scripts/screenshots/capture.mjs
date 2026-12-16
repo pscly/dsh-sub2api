@@ -1,21 +1,29 @@
+// Local preview only. Never attach to an existing browser or profile.
 import { createRequire } from "node:module";
-const { chromium } = createRequire("/root/1codes/tmpcode/dsh-sub2api/")("playwright-core");
-const info = await (await fetch("http://192.168.44.11:8765/api/browsers/browser-a/connection")).json();
-const browser = await chromium.connectOverCDP(info.data.cdp_ws_url);
-const ctx = await browser.contexts()[0] || await browser.newContext();
-for (const name of ["models", "panel"]) {
-  const page = await ctx.newPage();
-  await page.setViewportSize({ width: 880, height: 1200 });
-  await page.goto(`http://192.168.3.6:8088/${name}.html`, { waitUntil: "load" });
-  await page.waitForTimeout(700);
-  const box = await page.evaluate(() => {
-    const r = document.querySelector("[data-sub2api]").getBoundingClientRect();
-    return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const out = resolve(process.argv[2] || ".");
+const require = createRequire(join(resolve(process.env.DSH_SCREENSHOT_DEPS || "."), "package.json"));
+const { chromium } = require("playwright-core");
+const browser = await chromium.launch({
+  ...(process.env.QA_CHROME ? { executablePath: process.env.QA_CHROME } : { channel: "chrome" }),
+  headless: true, args: ["--disable-background-networking", "--disable-sync"],
+});
+try {
+  const context = await browser.newContext({
+    offline: true, javaScriptEnabled: false,
+    viewport: { width: 880, height: 1200 }, deviceScaleFactor: 2, colorScheme: "light",
   });
-  // Element screenshot, not a page clip: a browser overlay (an extension button) sits at
-  // the right edge of the page and must not end up in a published screenshot.
-  await page.locator("[data-sub2api] > div").screenshot({ path: `/tmp/shotenv/${name}-new.png` });
-  console.log(`${name}: ${box.w}x${box.h}`);
-  await page.close();
+  const page = await context.newPage();
+  for (const name of ["models", "panel"]) {
+    const url = pathToFileURL(join(out, `${name}.html`)).href;
+    await page.goto(url, { waitUntil: "load" });
+    const panel = page.locator("[data-sub2api] > div");
+    if ((await panel.count()) !== 1) throw new Error(`${name} 预览不完整`);
+    await panel.screenshot({ path: join(out, `${name}-new.png`), animations: "disabled" });
+    console.log(`${name} 本地预览已保存`);
+  }
+} finally {
+  await browser.close();
 }
-await browser.close();

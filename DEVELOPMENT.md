@@ -1,12 +1,11 @@
 # 开发说明
 
-`dsh-sub2api`：把 sub2api 中转站接进 DSH。当前版本 0.16.92，已在 npm 发布，
-在官方市场（DSH Discover 的数据源）与 4 个第三方目录站有收录。
+`dsh-sub2api` 将 sub2api 网关接入 DSH。版本以 `package.json` 和 npm registry 为准。
 
 ## 一分钟上手
 
 ```sh
-npm install --ignore-scripts --legacy-peer-deps
+npm ci --ignore-scripts --legacy-peer-deps
 node scripts/link-host.mjs     # 把宿主包链进来
 npm test                        # 全部单元/边界/客户端测试，不联网
 npm run check:all               # 发布前：未用导入、死导出、打包完整性、外链
@@ -40,41 +39,34 @@ dsh plugin --profile <你的profile> add $PWD
 | 路径 | 管什么 |
 |---|---|
 | `lib/index.js` | 接线 |
-| `lib/routes.js` | 面板 HTTP 接口（19 条路由） |
+| `lib/routes.js` | 面板 HTTP 接口与 DSH 准入 |
 | `lib/client.js` | 面板 UI（React，单文件） |
 | `lib/adapter.js` | LLM 适配器、错误翻译、流式记录 |
-| `lib/sub2api/` | 网关这一侧：api / auth / provision / catalog / session / measure / health |
+| `lib/sub2api/` | 网关这一侧：api / auth / provision / catalog / session / password |
 | `lib/model-registry.js` | 24 个模型的实测上下文容量 |
-| `lib/pay.js` | 支付站价格表解析 |
+| `lib/pay.js` | 报价、订单和状态。账单字段由 `lib/billing.js` 处理 |
 
-## 发版
+## 验证与发布
 
-```sh
-npm version patch        # 只递增 patch（用户约定）
-npm run check:all
-npm publish --ignore-scripts
-git push && git push --tags
-gh release create v<版本> --title "v<版本> — <一句话>" --notes-file <从 CHANGELOG 摘出来的那一节>
-```
+使用干净的 `HOME`、`DSH_HOME` 和 profile。可通过 `DSH_PACKAGES` 指定独立安装的宿主 `node_modules/@deepseek-ai`。切换宿主版本后必须重新链接。测试会使用本机模拟网关，避免注入任何生产凭据。
 
-> 发布前先 `curl https://registry.npmjs.org/dsh-sub2api/latest` 看一眼当前 latest，
-> 避免和别的会话撞版本号——这事真发生过。
->
-> 顺带记一笔：`npm publish` 之后 registry 上的 `latest` 可能几分钟才更新，`npm view` 会先空一阵，
-> 别急着以为失败又发一次。
->
-> GitHub Release 不是每版都必须，但从 0.16.67 起每版都建：右侧栏的 Latest Release 是访客判断
-> 「这项目还活着吗」的第一信号，停在半年前的版本等于自己宣布停更。0.15.x–0.16.66 不回填。
-
-## 测试布局
+`test/all.mjs` 会核对以下三个套件的项目数。`npm test` 还会继续执行下述 Node 测试。
 
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
-| `test/smoke.mjs` | 21 | 假网关 + 假支付站 + 内存凭据，跑真实入口 |
-| `test/edges.mjs` | 106 | 宿主接口白名单、凭据语法、并发、迁移、密钥归属、工具输出契约、strictHost、注册确认/用户名登录、文档一致性 |
-| `test/client-load.mjs` | 15 | 复现 ModuleLoader 契约，渲染组件 |
+| `test/smoke.mjs` | 21 | 登录、目录、对话、兑换和模拟收银台 |
+| `test/edges.mjs` | 106 | 宿主兼容、凭据、账户、错误翻译和文档 |
+| `test/client-load.mjs` | 15 | 客户端加载、渲染和交互 |
 
-这张表由 `test/all.mjs` 校验：每跑完一个套件，它把实际 "N/N 通过" 与这里写的数字比一次，
-不一致就整体失败。以前这几个数字各写各的（`108`、`75`，实际 109），谁也没发现。
+- `test/safety.mjs` 覆盖本地标题、零重试、并发切换、身份准入与计费字段。
+- `test/checkout.mjs` 检查实时报价、限额、订单恢复和签名地址。
 
-改代码后 `npm test` 必须全绿再提交。
+发版前核对远端分支、npm 当前版本和锁文件。运行 `npm test`、`npm run check:all`，使用 `npm pack` 生成待发布包，装进隔离 profile 测试。目录同步、诊断与设置默认模型必须产生零推理请求。对话和支付使用模拟服务验证。真实站点验证须使用专用账号，任何计费验证必须由操作者明确发起。
+
+发布后核对 npm 完整性、Git 标签、Release 和实际安装的版本。更新说明、截图、版本记录和变更涉及的回归测试。不要上传凭据、客户记录、真实订单或含签名参数的链接。
+
+## 回归资料
+
+[历史测试摘要](test/reports)仅用于追查旧版本行为。公开报告不保留测试账号、管理地址、上游映射和备份位置。当前回归以 `npm test` 为准，`test/safety.mjs` 与 `test/checkout.mjs` 覆盖计费、密钥和订单边界。
+
+[本地组件预览](scripts/screenshots/README.md)使用样例数据生成，不登录站点。发布前需要用实际安装了候选包的 DSH 另行验收交互。

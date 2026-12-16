@@ -1,64 +1,42 @@
-name: CI
+name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        # `engines.node` is >=24.9: claiming 22 in the matrix advertised support the package
-        # does not declare. One version, and it is the one the package promises.
-        node: ['24.x']
+        include:
+          - node: '24.x'
+            dsh: '0.2.2-rc.5'
+          - node: '24.x'
+            dsh: '0.3.0-rc.3'
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
           cache: npm
 
-      # The plugin imports the host's LlmAdapter, tools and credential seam as
-      # peer dependencies so it shares one copy with the registry. npm refuses
-      # to install a package that is also a peer, so the harness is installed
-      # separately and linked, exactly as a developer would do locally.
-      - name: Install the DSH host
-        run: npm install -g --no-audit --no-fund @deepseek-ai/dsh@0.2.2-rc.5
-
-      # `npm ci`, not `npm install`: the lockfile is committed, so a drift between it and
-      # package.json should fail here instead of being papered over.
-      - name: Install plugin dependencies
-        run: npm ci --no-audit --no-fund --ignore-scripts --legacy-peer-deps
-
-      - name: Link host packages
-        run: node scripts/link-host.mjs
-
-      - name: Syntax check
+      # Share the host's class identities, just as DSH's plugin loader does.
+      - name: Install dependencies and link the selected DSH
         run: |
-          set -e
-          for f in $(find lib test scripts -name '*.js' -o -name '*.mjs'); do
-            node --check "$f"
-          done
+          npm ci --no-audit --no-fund --ignore-scripts --legacy-peer-deps
+          npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts --no-audit --no-fund "@deepseek-ai/dsh@${{ matrix.dsh }}"
+          DSH_PACKAGES="$RUNNER_TEMP/host/node_modules/@deepseek-ai" node scripts/link-host.mjs
 
-      # Cheaper than a linter and aimed at the faults that actually shipped: an
-      # import nothing uses means a feature was wired up and never called.
-      - name: Unused imports
-        run: node scripts/check-unused.mjs
+      - name: Check source and package
+        run: |
+          find lib test scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+          node scripts/check-dead-exports.mjs
+          node scripts/check-pack.mjs
 
-      # The same fault on the other side: an export no one reads, left behind by a feature
-      # that stopped halfway. npm test runs it too.
-      - name: Dead exports
-        run: node scripts/check-dead-exports.mjs
-
-      - name: Test
+      - name: Offline regression tests
         run: npm test
-
-      # The script that ships with the repo, not a hand-rolled grep: it packs a real tarball,
-      # unpacks it, and fails when a file the host needs is missing from `files` — including the
-      # nested modules a two-line grep never looked at.
-      - name: Package contents
-        run: npm run check:pack

@@ -11,6 +11,8 @@
  * a link is suspected.
  * @module dsh-sub2api/scripts/check-links
  */
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { readFile, readdir } from "node:fs/promises";
 
 /** Files whose links are published. */
@@ -23,7 +25,7 @@ const DOCS = ["README.md", "README.en.md", "package.json"];
 const CHALLENGED = new Set(["www.npmjs.com", "npmjs.com"]);
 
 /** Placeholder hosts used in examples, never meant to resolve. */
-const PLACEHOLDERS = [/^127\.0\.0\.1/, /^localhost/, /^\[::1\]/];
+const PLACEHOLDERS = [/^(?:[\w.-]+\.)?example\.(com|org|net)$/i, /^127\.0\.0\.1/, /^localhost/, /^\[::1\]/];
 
 const collect = (text) => [...text.matchAll(/https?:\/\/[^\s)"'<>`\]]+/g)].map((m) => m[0].replace(/[.,;:)]+$/, ""));
 
@@ -38,15 +40,24 @@ const urls = [...new Set(texts.flatMap(collect))].sort();
 const skipped = [];
 const dead = [];
 
+// Only a transport failure can trigger a second transport. HTTP errors remain failures.
+const run = promisify(execFile);
 const check = async (url) => {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
     // GET, not HEAD: several hosts answer HEAD with 405 and the answer would be a lie.
     const response = await fetch(url, { method: "GET", redirect: "follow", signal: controller.signal });
+    await response.body?.cancel().catch(() => {});
     return response.status;
   } catch {
-    return 0;
+    if (!url.startsWith("https://")) return 0;
+    const result = await run("curl", [
+      "-q", "--http1.1", "--proto", "=https", "--proto-redir", "=https",
+      "--silent", "--location", "--max-redirs", "5", "--max-time", "12",
+      "--output", process.platform === "win32" ? "NUL" : "/dev/null", "--write-out", "%{http_code}", "--", url,
+    ], { timeout: 15000 }).catch(() => null);
+    return Number(result?.stdout) || 0;
   } finally {
     clearTimeout(timer);
   }

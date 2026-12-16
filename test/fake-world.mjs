@@ -103,6 +103,7 @@ export function startFakeSub2Api(hooks = {}) {
         email_verify_enabled: false,
         password_reset_enabled: hooks.passwordResetEnabled !== false,
         promo_code_enabled: true,
+        ...hooks.publicSettings?.(),
       });
     }
 
@@ -181,9 +182,14 @@ export function startFakeSub2Api(hooks = {}) {
       return envelope(res, 200, { active_count: 0, subscriptions: [] });
     }
 
+    if (path === "/api/v1/usage" && req.method === "GET") {
+      if (!user) return sendJson(res, 401, { code: 401, message: "unauthorized" });
+      return envelope(res, 200, hooks.usageHistory?.(user) ?? { items: [], total: 0 });
+    }
+
     if (path === "/api/v1/usage/dashboard/stats" && req.method === "GET") {
       if (!user) return sendJson(res, 401, { code: 401, message: "unauthorized" });
-      return envelope(res, 200, { total_cost: 0, total_requests: 0 });
+      return envelope(res, 200, hooks.usageStats?.(user) ?? { total_cost: 0, total_actual_cost: 0, today_actual_cost: 0, total_requests: 0 });
     }
 
     if (path === "/api/v1/redeem" && req.method === "POST") {
@@ -366,7 +372,8 @@ export function startFakeSub2Api(hooks = {}) {
  * Fake pay centre. Mirrors the real one's contract: the embedded page needs
  * `user_id` + `token` (validated against sub2api) and the POST needs the CSRF
  * cookie echoed in `X-XSRF-TOKEN`.
- * @param {{sub2apiBase: string, onOrder?: (body: object) => void}} options
+ * @param {{sub2apiBase: string, onOrder?: Function, renderForm?: Function, status?: Function,
+ *   renderCheckout?: Function}} options
  */
 export function startFakePayCenter(options) {
   let counter = 0;
@@ -388,6 +395,7 @@ export function startFakePayCenter(options) {
       const payload = await verified.json();
       if (String(payload?.data?.id) !== userId) return sendHtml(res, 403, "Sub2API 用户身份不匹配。");
 
+      const form = await options.renderForm?.(userId);
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
         "Set-Cookie": [
@@ -395,7 +403,7 @@ export function startFakePayCenter(options) {
           `pay_center_session=sess-${counter}; Path=/; HttpOnly`,
         ],
       });
-      res.end('<html><body><script>var rate = 2; var tiers = [{"min_yuan":100,"rate":0.45}];</script><form method=post>充值</form></body></html>');
+      res.end(form ?? '<html><body><script>var rate = 2; var tiers = [{"min_yuan":100,"rate":0.45}];</script><form method=post>充值</form></body></html>');
       return undefined;
     }
 
@@ -405,24 +413,28 @@ export function startFakePayCenter(options) {
       const userId = String(body.user_id ?? "");
       const token = String(body.token ?? "");
       if (userId === "" || token === "") return sendHtml(res, 403, "缺少 Sub2API 用户上下文");
-      options.onOrder?.(body);
       const amount = Number(body.amount_yuan);
       if (!Number.isFinite(amount) || amount <= 0) return sendHtml(res, 302, "bad amount");
 
       const orderNo = `SUB${String(++counter).padStart(6, "0")}`;
+      const checkout = `/checkout/${orderNo}?expires=${Math.floor(Date.now() / 1000) + 1800}&token=sign-${orderNo}`;
+      await options.onOrder?.(body, orderNo, checkout);
       res.writeHead(302, {
-        Location: `/checkout/${orderNo}?expires=${Math.floor(Date.now() / 1000) + 1800}&token=sign-${orderNo}`,
+        Location: checkout,
       });
       res.end();
       return undefined;
     }
 
+    if (/^\/checkout\/SUB\d+$/.test(path) && options.renderCheckout && req.method === "GET") {
+      return sendHtml(res, 200, options.renderCheckout(path.split("/")[2]));
+    }
     if (path.startsWith("/checkout/") && path.endsWith("/status") && req.method === "GET") {
       const orderNo = path.split("/")[2];
-      if (url.searchParams.get("token") === "") return sendJson(res, 403, { ok: false });
+      if (url.searchParams.get("token") !== `sign-${orderNo}`) return sendJson(res, 403, { ok: false });
       return sendJson(res, 200, {
         ok: true,
-        data: { status: "approved", delivery_status: "succeeded", message: "已确认到账", notice: "余额已入账" },
+        data: await options.status?.(orderNo) ?? { status: "approved", delivery_status: "succeeded", message: "已确认到账", notice: "余额已入账" },
       });
     }
 
@@ -581,6 +593,7 @@ export function createFakeHost() {
 
   // The plugin reaches for these through `ctx.get(name)`, so they must be
   // addressable exactly like a real host's services.
+  services.set("connection", { admit: () => ({ peer: { id: "test-peer" } }) });
   services.set("webServer", ctx.webServer);
   services.set("tools", ctx.tools);
   services.set("systemPrompt", ctx.systemPrompt);

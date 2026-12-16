@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 
 const floors = {
   "dsh-sub2api": { probesRemoved: "0.16.90", localTitles: "0.16.93", baseline: "0.16.94" },
-  "dsh-apis": { probesRemoved: "0.3.25", localTitles: "0.3.28", baseline: "0.3.28" },
+  "dsh-apis": { probesRemoved: "0.3.25", localTitles: "0.3.28", baseline: "0.3.29" },
 };
 const packages = [...Object.keys(floors), "dsh-api"];
 const plainVersion = /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/;
@@ -53,7 +53,7 @@ function status(name, version) {
   const rule = floors[name];
   if (earlier(version, rule.probesRemoved)) return "legacy";
   if (earlier(version, rule.localTitles)) return "titles";
-  if (earlier(version, rule.baseline)) return "logout";
+  if (earlier(version, rule.baseline)) return name === "dsh-apis" ? "picker" : "logout";
   return "baseline";
 }
 

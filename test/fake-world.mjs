@@ -91,8 +91,14 @@ export function startFakeSub2Api(hooks = {}) {
       return envelope(res, 200, issueTokens(created));
     }
 
+    if (path === "/api/v1/auth/logout" && req.method === "POST") {
+      if (hooks.logoutUnavailable) return sendJson(res, 502, { message: "error from test gateway" });
+      if (user && body.refresh_token && user.refresh === body.refresh_token) delete user.refresh;
+      return envelope(res, 200, { message: "ok" });
+    }
+
     if (path === "/api/v1/auth/refresh" && req.method === "POST") {
-      const owner = [...users.values()].find((candidate) => candidate.refresh === body.refresh_token);
+      const owner = body.refresh_token && [...users.values()].find((candidate) => candidate.refresh === body.refresh_token);
       if (!owner) return sendJson(res, 401, { code: 401, message: "invalid refresh token" });
       return envelope(res, 200, issueTokens(owner));
     }

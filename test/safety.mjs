@@ -674,3 +674,96 @@ test("copy never reveals the API credential, including a denied clipboard", asyn
     assert(updates.length > mark && !JSON.stringify(updates.slice(mark)).includes(example));
   }
 });
+
+test("sign-out uses the current refresh grant in one JSON POST, never in the URL or response", async () => {
+  const shared = credentials();
+  const { store, account } = fixture(shared);
+  let requests = 0;
+  const calls = [];
+  const gateway = new Sub2ApiApi({
+    apiBase: store.deps.apiBase, timeoutMs: () => 1_000,
+    fetchImpl: async (url, opts) => {
+      requests++;
+      calls.push([url, opts.method, opts.redirect, opts.headers.Authorization, JSON.parse(opts.body)]);
+      return Response.json({ code: 0, data: { message: "ok" } });
+    },
+  });
+  store.deps.api = gateway;
+  await store.write({ ...account, expiresAt: 1, refreshToken: "synthetic-grant" });
+  await store.setApiKey("sk-first");
+  assert.equal(await store.signOut(), "acknowledged");
+  assert.equal(requests, 1);
+  assert.deepEqual(calls, [["https://one.example.org/api/v1/auth/logout", "POST", "error", "Bearer t", { refresh_token: "synthetic-grant" }]]);
+  assert.equal(await store.read(), undefined);
+  assert.equal(await store.apiKey(), undefined);
+  assert.equal(await store.signOut(), "none");
+  assert.equal(requests, 1);
+});
+
+test("a 502 on logout must not undo local sign-out or claim remote confirmation", async () => {
+  const shared = credentials();
+  const { store, account } = fixture(shared);
+  await store.write({ ...account, refreshToken: "synthetic" });
+  await store.setApiKey("sk-first");
+  let attempts = 0;
+  store.deps.api.logout = async () => {
+    attempts++;
+    assert.equal(await store.read(), undefined);
+    throw new Error("upstream response unavailable");
+  };
+  assert.equal(await store.signOut(), "unconfirmed");
+  assert.equal(attempts, 1);
+  const reloaded = fixture(shared).store;
+  assert.equal(await reloaded.read(), undefined);
+  assert.equal(await reloaded.apiKey(), undefined);
+});
+
+test("rotating concurrently with sign-out revokes the replacement, never restores it", async () => {
+  const { store, account } = fixture(credentials());
+  const fresh = Promise.withResolvers();
+  const revoked = [];
+  store.deps.api.refresh = () => fresh.promise;
+  store.deps.api.logout = async (access, grant) => { revoked.push([access, grant]);return { message: "ok" }; };
+  await store.write({ ...account, refreshToken: "old-grant", expiresAt: 1 });
+  const reading = assert.rejects(store.accessToken(), { code: "not_logged_in" });
+  await new Promise((resolve) => setImmediate(resolve));
+  const done = store.signOut();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await store.read(), undefined);
+  fresh.resolve({ access_token: "next-access", refresh_token: "next-grant" });
+  await reading;
+  assert.equal(await done, "acknowledged");
+  assert.deepEqual(revoked, [["next-access", "next-grant"]]);
+  assert.equal(await store.read(), undefined);
+});
+
+test("a moved site does not receive the last site's logout credentials", async () => {
+  let url = "https://one.example.org";
+  const { store, account } = fixture(credentials(), "web", () => url);
+  await store.write({ ...account, refreshToken: "synthetic" });
+  const calls = [];
+  store.deps.api.logout = async (...args) => { calls.push(args); };
+  url = "https://other.example.org";
+  assert.equal(await store.signOut(), "unconfirmed");
+  assert.deepEqual(calls, []);
+  const gateway = new Sub2ApiApi({ apiBase: () => url, timeoutMs: () => 500, fetchImpl: async (...args) => { calls.push(args); } });
+  await assert.rejects(gateway.logout("access", "grant", "https://one.example.org"), { code: "site_changed" });
+  assert.deepEqual(calls, []);
+});
+
+test("the site rejects renewal of a signed-out test profile while its account remains available", async (t) => {
+  const { startFakeSub2Api } = await import("./fake-world.mjs");
+  const server = startFakeSub2Api({});
+  const base = await server.listen();
+  t.after(() => server.close());
+  const api = new Sub2ApiApi({ apiBase: () => base, timeoutMs: () => 2000 });
+  const email = "logout@example.org";
+  const password = "synthetic-only-123";
+  const auth = await api.register({ email, password });
+  const { store } = fixture(credentials(), "web", () => base);
+  store.deps.api = api;
+  await store.write({ accessToken: auth.access_token, refreshToken: auth.refresh_token, user: auth.user, email });
+  assert.equal(await store.signOut(), "acknowledged");
+  await assert.rejects(api.refresh(auth.refresh_token), { status: 401 });
+  assert.equal((await api.login(email, password)).user.id, auth.user.id);
+});

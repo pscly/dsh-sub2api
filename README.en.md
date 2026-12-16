@@ -82,6 +82,7 @@ The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host'
 
 | Version | Change |
 |---|---|
+| 0.16.94 | Ask the original site to revoke the current refresh token on sign-out and flag unconfirmed requests |
 | 0.16.93 | Local session titles, actual vs base cost, payment confirmation and account isolation |
 | 0.16.92 | Consistent catalogue counts and recovery after funding |
 | 0.16.91 | Latest request cache information |

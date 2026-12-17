@@ -60,6 +60,7 @@ dsh plugin --profile <你的profile> add $PWD
 
 - `test/safety.mjs` 覆盖本地标题、零重试、并发切换、身份准入与计费字段。
 - `test/checkout.mjs` 检查实时报价、限额、订单恢复和签名地址。
+- `test/versions.mjs` 和 `test/turns.mjs` 覆盖离线版本核查和单次会话核对。用合成会话验证多帧 Zstandard、时间选择、损坏文件和隐私边界。不要提交真实会话文件。
 
 发版前核对远端分支、npm 当前版本和锁文件。运行 `npm test`、`npm run check:all`，使用 `npm pack` 生成待发布包，装进隔离 profile 测试。目录同步、诊断与设置默认模型必须产生零推理请求。对话和支付使用模拟服务验证。真实站点验证须使用专用账号，任何计费验证必须由操作者明确发起。
 

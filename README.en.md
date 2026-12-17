@@ -44,6 +44,8 @@ The amount paid, the credit deposited and the amount debited are separate. For e
 - If you have paid, if confirmation is pending, or if delivery failed, **do not pay twice**. Retain the order number and time for private support. An expired link alone does not settle an order.
 - The website may require a separate login. Check that it is the same account. The website link does not carry the gateway access token.
 
+**More than one charge for one message?** A model may ask to read a file and answer after the tool returns. [Check the local steps and token counts](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-turn.md#check-one-conversation-offline) against site usage. Keep your original conversation file private.
+
 ## Troubleshooting
 
 | Symptom | Check |

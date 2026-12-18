@@ -1259,3 +1259,102 @@ test("key replacement during preparation prevents starting a call with the super
   await assert.rejects(adapter.stream({ model: "old", messages: [] }).next(), { code: "account_changed" });
   assert.equal(sent, 0);
 });
+
+
+test("billing checks use the public group hint without adding requests or exposing private labels", async () => {
+  const calls = [];
+  let base = "https://sub.svpai.net";
+  let group = "用户-旧";
+  const gateway = new Sub2ApiApi({
+    apiBase: () => base, timeoutMs: () => 5000,
+    fetchImpl: async (url, init) => {
+      calls.push(String(url));
+      assert.equal(init.method ?? "GET", "GET");
+      return Response.json({ effective_rate_multiplier: 6.67, group_name: group, group_description: "private" });
+    },
+  });
+  assert.deepEqual(await gateway.billingRate("fixture"), { rateMultiplier: 6.67, groupLabel: "用户-旧" });
+  group = "private-note";
+  assert.deepEqual(await gateway.billingRate("fixture"), { rateMultiplier: 6.67 });
+  base = "https://elsewhere.example";
+  group = "-用户-";
+  assert.deepEqual(await gateway.billingRate("fixture"), { rateMultiplier: 6.67 });
+  assert.deepEqual(calls, [
+    "https://sub.svpai.net/v1/sub2api/billing?include=group",
+    "https://sub.svpai.net/v1/sub2api/billing?include=group",
+    "https://elsewhere.example/v1/sub2api/billing",
+  ]);
+});
+
+test("a group-bound cache survives restart but cannot be restored by a late response after a move", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "catalog-move-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const file = join(home, "directory.json");
+  let answer = { data: [{ id: "old-only" }] };
+  const config = {
+    api: { gatewayModels: () => answer }, apiBase: () => "https://sub.svpai.net",
+    apiKey: async () => "fixture", visibleModels: () => [], cachePath: () => file,
+  };
+  const first = new ModelCatalog(config);
+  await first.load();
+  first.bindGroup(21, "用户-旧");
+  await first.refresh();
+  const next = new ModelCatalog(config);
+  await next.load();
+  assert.equal(next.groupId, 21);
+  assert.equal(next.groupLabel, "用户-旧");
+  assert.equal(next.bindGroup(21), false);
+  assert.equal(next.bindGroup(undefined, "private"), false);
+  assert.equal(next.models[0].id, "old-only");
+  const hold = Promise.withResolvers();
+  answer = hold.promise;
+  const prior = next.refresh("fixture");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(next.bindGroup(undefined, "-用户-"), true);
+  assert.equal(next.groupId, undefined, "a display name does not establish an id");
+  assert.equal(next.models.length, 0);
+  assert.equal(next.bindGroup(33), false);
+  answer = { data: [{ id: "new-only" }] };
+  await next.refresh();
+  hold.resolve({ data: [{ id: "late-old" }] });
+  await prior;
+  const saved = await readFile(file, "utf8");
+  assert(!/private|fixture|old-only|late-old/.test(saved));
+  assert.equal(JSON.parse(saved).groupId, 33);
+  assert.deepEqual(next.models.map(m => m.id), ["new-only"]);
+  await next.reset();
+  assert.equal(next.groupId, undefined);
+  assert.equal(next.groupLabel, undefined);
+});
+
+test("a pre-binding disk cache is checked once before the first confirmed group is used", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "catalog-unscoped-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const config = {
+    api: { gatewayModels: async () => ({ data: [{ id: "cached" }] }) },
+    apiBase: () => "https://elsewhere.example", apiKey: async () => "fixture",
+    visibleModels: () => [], cachePath: () => join(home, "models.json"),
+  };
+  await new ModelCatalog(config).refresh();
+  const next = new ModelCatalog(config);
+  await next.load();
+  assert.equal(next.models.length, 1);
+  assert.equal(next.bindGroup(NaN, "-用户-"), false, "no inference from names at a private gateway");
+  assert.equal(next.bindGroup(21), true);
+  assert.equal(next.models.length, 0);
+  await next.refresh();
+  assert.equal(next.bindGroup(21), false);
+  assert.equal(next.models.length, 1);
+});
+
+test("catalogue refusals do not claim an inference occurred or steer the user straight to key rotation", async () => {
+  const { readableMessage } = await import("../lib/util.js");
+  const balance = readableMessage({ error: { message: "Insufficient account balance" } }, 403);
+  assert.match(balance, /余额不足/);
+  assert.doesNotMatch(balance, /本次模型调用|已经扣/);
+  for (const err of ["API_KEY_REQUIRED", { error: { message: "API_KEY_REQUIRED" } }, { code: "INVALID_API_KEY" }]) {
+    const msg = readableMessage(err, 401);
+    assert.match(msg, /密钥与账户.*核对分组和权限.*确认密钥失效后再重建/);
+    assert.doesNotMatch(msg, /API_KEY|充值/);
+  }
+});

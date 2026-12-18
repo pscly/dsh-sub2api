@@ -170,12 +170,12 @@ try {
   // top-level `message` -- casting `body.error` to a string is what produced
   // "[object Object]" in the panel.
   const shapes = [
-    [{ error: { message: "API key is not assigned to a group", type: "permission_error" } }, 403, "API key is not assigned to a group"],
+    [{ error: { message: "API key is not assigned to a group", type: "permission_error" } }, 403, "密钥尚未分配分组。请在站点核对可用分组，再同步模型。充值不会自动分组。"],
     [{ error: { type: "permission_error" } }, 403, "permission_error"],
     // Balance and dead-key bodies are the two the plugin can explain, so they no longer
     // come back verbatim; the other shapes below still do.
     [{ code: "INSUFFICIENT_BALANCE", message: "Insufficient account balance" }, 403,
-      "账户余额不足，站点拒绝了本次模型调用。打开 设置 → dsh-sub2api 的「充值」标签去充值，到账后再重试。"],
+      "站点提示余额不足。请先核对可用额度，如需补充，打开「充值」标签去充值，到账后再试。"],
     [{}, 500, "HTTP 500"],
   ];
   for (const [body, status, expected] of shapes) {
@@ -193,7 +193,7 @@ try {
   await assert.rejects(
     () => api.gatewayModels("sk-nope"),
     (error) => {
-      assert.equal(error.message, "API key is not assigned to a group");
+      assert.equal(error.message, "密钥尚未分配分组。请在站点核对可用分组，再同步模型。充值不会自动分组。");
       assert.ok(!error.message.includes("[object Object]"));
       return true;
     },
@@ -376,7 +376,7 @@ try {
   assert.ok(first.length <= 120, `status 第一行太长会被截断：${first}`);
 
   // 余额不足时不能把一整段「去充值」塞进同一行，那会把前面三个数挤出去
-  catalog.lastError = { code: "INSUFFICIENT_BALANCE", message: "账户余额不足，站点拒绝了本次模型调用。打开 设置 → dsh-sub2api 的「充值」标签去充值，到账后再重试。", at: Date.now() };
+  catalog.lastError = { code: "INSUFFICIENT_BALANCE", message: "站点提示余额不足。请先核对可用额度，如需补充，打开「充值」标签去充值，到账后再试。", at: Date.now() };
   const blocked = String((await definition.handler({ rawInput: "status" })).text);
   assert.match(blocked, /模型目录 待充值/, `余额不足要说短话：${blocked}`);
   assert.ok(blocked.length <= 120, `带错误时一行也太长了：${blocked.length} 字`);
@@ -2302,7 +2302,8 @@ try {
     ["分组被删", { code: "X", status: 403, message: '{"code":"GROUP_DELETED"}' }, {}, "分组已被站点删除"],
     ["上下文超限", { code: "X", status: 400, message: "The input is longer than the model's context length" }, {}, "超过模型能接受的上下文长度"],
     ["模型消失", { code: "X", status: 400, message: '{"code":"model_not_found","message":"Model \"x\" is not available for this group"}' }, {}, "不再提供"],
-    ["密钥失效", { code: "X", status: 401, message: '{"code":"INVALID_API_KEY"}' }, {}, "密钥在站点上已失效"],
+    ["尚未分组", { code: "X", status: 403, message: "API Key is not assigned to any group" }, {}, "密钥尚未分配分组"],
+    ["密钥校验", { code: "X", status: 401, message: '{"code":"INVALID_API_KEY"}' }, {}, "密钥校验未通过"],
     ["上游 502", { code: "SERVER", status: 502, message: "Upstream service temporarily unavailable" }, {}, "上游暂时不可用"],
   ];
   for (const [label, error, ctx, phrase] of branches) {

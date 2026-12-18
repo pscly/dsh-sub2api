@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const floors = {
-  "dsh-sub2api": { probesRemoved: "0.16.90", localTitles: "0.16.93", previous: "0.16.94", accountView: "0.16.95", timeoutFixed: "0.16.96", checkoutFixed: "0.16.98", groupFixed: "0.16.99", baseline: "0.16.100" },
+  "dsh-sub2api": { probesRemoved: "0.16.90", localTitles: "0.16.93", previous: "0.16.94", accountView: "0.16.95", timeoutFixed: "0.16.96", checkoutFixed: "0.16.98", groupFixed: "0.16.99", contextFixed: "0.16.100", baseline: "0.16.101" },
   "dsh-apis": { probesRemoved: "0.3.25", localTitles: "0.3.28", previous: "0.3.29", accountView: "0.3.30", timeoutFixed: "0.3.31", baseline: "0.3.32" },
 };
 const packages = [...Object.keys(floors), "dsh-api"];
@@ -58,7 +58,8 @@ function status(name, version) {
   if (earlier(version, rule.timeoutFixed)) return "timeout";
   if (rule.checkoutFixed && earlier(version, rule.checkoutFixed)) return "checkout";
   if (rule.groupFixed && earlier(version, rule.groupFixed)) return "group";
-  if (earlier(version, rule.baseline)) return name === "dsh-apis" ? "pricing" : "context";
+  if (rule.contextFixed && earlier(version, rule.contextFixed)) return "context";
+  if (earlier(version, rule.baseline)) return name === "dsh-apis" ? "pricing" : "reassigned";
   return "baseline";
 }
 

@@ -539,10 +539,10 @@ test("only explicit cashier refusals skip the lost-response reconciliation path"
 
 // A profile can move to a different group without changing users. The old
 // credential may still be in use on a second device.
-async function pairedKeys(t) {
+async function pairedKeys(t, hooks = {}) {
   const dir = await mkdtemp(join(tmpdir(), "sub-key-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const sub = startFakeSub2Api();
+  const sub = startFakeSub2Api(hooks);
   const apiBase = await sub.listen();
   t.after(() => sub.close());
   const host = createFakeHost();
@@ -628,4 +628,143 @@ test("bad group requests cannot provision a key or change the active group", asy
     assert.equal(sub.keys.length, 1);
     assert(sub.keys.includes(first));
   }
+});
+
+// Administrative reassignment preserves both the user's login and the
+// credential. Never infer a group change just because the price fluctuates.
+for (const route of ["/key/group", "/diagnose"]) {
+  test(`same secret after a group move drops the old catalogue and rate on ${route}`, async (t) => {
+    let rate = 6.67;
+    const { call, sub, before, first, target, cache, user } =
+      await pairedKeys(t, { get billingRate() { return rate; } });
+    assert.equal(before.rateMultiplier, rate);
+    const original = first.group_id;
+    const seen = [];
+    sub.server.prependListener("request", (req) => seen.push(req.method + " " + req.url.split("?")[0]));
+    first.group_id = target;
+    rate = 2.5;
+    user.balance = 0;
+    const observed = await call(route, null, before.viewId);
+    assert.equal(observed.status, 200);
+    const moved = (await call("/status")).data;
+    assert.equal(moved.viewId, before.viewId, "pending orders still belong to the same user");
+    assert.equal(moved.models.models.filter(m => !m.builtin).length, 0);
+    assert.equal(moved.rateMultiplier, rate);
+    assert.equal(observed.data.catalogChanged, true);
+    await assert.rejects(readFile(cache), { code: "ENOENT" });
+    user.balance = 1;
+    const recovered = (await call("/status")).data;
+    assert(recovered.models.models.some(m => !m.builtin));
+    assert.equal(JSON.parse(await readFile(cache, "utf8")).groupId, target);
+    const count = () => seen.filter(req => req === "GET /v1/models").length;
+    const requests = count();
+    assert.equal((await call("/key/group")).data.catalogChanged, undefined);
+    await call("/status");
+    assert.equal(count(), requests, "the same group never causes another refresh");
+    first.group_id = original;
+    user.balance = 0;
+    assert.equal((await call("/key/group")).data.catalogChanged, true);
+    assert.equal((await call("/status")).data.models.models.filter(m => !m.builtin).length, 0);
+    assert.equal(sub.keys.length, 1);
+    assert(seen.every(req => req.startsWith("GET ")), "no writes or inference");
+  });
+}
+
+test("same secret with a funded group reloads only once, even at an identical multiplier", async (t) => {
+  const { call, sub, before, first, target, cache } = await pairedKeys(t, { billingRate: 6.67 });
+  first.group_id = target;
+  const initialKey = first.key;
+  let gets = 0;
+  sub.server.prependListener("request", (req, res) => {
+    if (req.url !== "/v1/models") return;
+    gets++;
+    const finish = res.end.bind(res);
+    res.end = () => finish(JSON.stringify({ data: [{ id: "deepseek-flash-poxian" }] }));
+  });
+  const read = await call("/key/group", null, before.viewId);
+  assert.equal(read.data.group.id, target);
+  const states = await Promise.all([call("/status"), call("/status")]);
+  for (const state of states) {
+    assert.deepEqual(state.data.models.models.map(row => row.id), ["deepseek-flash-poxian"]);
+    assert.equal(state.data.rateMultiplier, 6.67);
+    assert.equal(state.data.viewId, before.viewId);
+  }
+  assert.equal(gets, 1);
+  const { groupRevision } = (await call("/models", null, before.viewId)).data;
+  assert.notEqual(groupRevision, before.groupRevision);
+  for (const route of ["/models/context", "/models/visible"]) {
+    const stale = await call(route, {
+      expectedViewId: before.viewId, expectedGroupRevision: before.groupRevision,
+      id: "deepseek-flash-poxian", contextWindow: 12345, ids: [],
+    });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.code, "group_changed");
+  }
+  const disk = await readFile(cache, "utf8");
+  assert.equal(JSON.parse(disk).groupId, target);
+  assert(!disk.includes(initialKey));
+  assert.equal(sub.keys[0].key, initialKey);
+});
+
+test("a late diagnosis cannot repopulate a newer key's directory", { timeout: 8000 }, async (t) => {
+  const { call, sub, before, first, target, cache } = await pairedKeys(t);
+  let start, release;
+  const started = new Promise(resolve => { start = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  let staleCatalogRequests = 0;
+  sub.server.prependListener("request", (req, res) => {
+    if (req.headers.authorization !== "Bearer " + first.key) return;
+    if (req.url === "/v1/models") staleCatalogRequests++;
+    if (!req.url.startsWith("/v1/sub2api/billing")) return;
+    const finish = res.end.bind(res);
+    res.end = (...args) => { start(); void gate.then(() => finish(...args)); };
+  });
+  const late = call("/diagnose", null, before.viewId);
+  await started;
+  try {
+    const changed = await call("/key", { groupId: target, expectedViewId: before.viewId });
+    assert.equal(changed.data.groupId, target);
+  } finally { release(); }
+  assert.equal((await late).status, 409);
+  assert.equal(staleCatalogRequests, 0);
+  assert.equal(JSON.parse(await readFile(cache, "utf8")).groupId, target);
+});
+
+test("manual model reload requests a fresh rate without listing keys", async (t) => {
+  let rate = 6.67;
+  const { call, sub, before } = await pairedKeys(t, { get billingRate() { return rate; } });
+  const requests = [];
+  sub.server.prependListener("request", req => requests.push(req.url.split("?")[0]));
+  rate = 1;
+  assert.equal((await call("/status")).data.rateMultiplier, 6.67);
+  await call("/models/refresh", { expectedViewId: before.viewId });
+  assert.equal((await call("/status")).data.rateMultiplier, rate);
+  assert.equal(requests.filter(x => x === "/api/v1/keys").length, 0);
+  assert.equal(requests.filter(x => x === "/v1/models").length, 1);
+  assert.equal(requests.filter(x => x === "/v1/sub2api/billing").length, 1);
+});
+
+test("a rate read begun before the same secret moved cannot reprice its new group", { timeout: 8000 }, async (t) => {
+  let rate = 6.67;
+  const { call, sub, before, first, target } = await pairedKeys(t, { get billingRate() { return rate; } });
+  await call("/models/refresh", { expectedViewId: before.viewId });
+  const started = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  let delay = true;
+  sub.server.prependListener("request", (req, res) => {
+    if (!delay || !req.url.startsWith("/v1/sub2api/billing")) return;
+    delay = false;
+    const finish = res.end.bind(res);
+    res.end = (...args) => { started.resolve(); void gate.promise.then(() => finish(...args)); };
+  });
+  const late = call("/status");
+  await started.promise;
+  try {
+    rate = 2;
+    first.group_id = target;
+    assert.equal((await call("/key/group", null, before.viewId)).data.group.id, target);
+    assert.equal((await call("/status")).data.rateMultiplier, rate);
+  } finally { gate.resolve(); }
+  assert.notEqual((await late).data?.rateMultiplier, 6.67);
+  assert.equal((await call("/status")).data.rateMultiplier, rate);
 });

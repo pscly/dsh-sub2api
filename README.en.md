@@ -14,9 +14,9 @@ Use your active profile in place of `web`. Restart that DSH process, open **Sett
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
-**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling) and `account` (stale tabs can mix up usage after an account switch). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
+**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch) and `timeout` (a partial response can leave the panel waiting). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
 
-**Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum.
+**Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum. If you see `ERR_PNPM_NO_MATCHING_VERSION`, check whether your package mirror lists that version. Keep your plugin and account in place.
 
 **Check every device and running process.** Automatic availability and context probes were removed in 0.16.90. Starting with 0.16.93 the plugin handles automatic session titles locally by default, disables automatic chat retries and leaves the host's default model unchanged on install. Existing selections remain under your control.
 
@@ -42,12 +42,19 @@ Sign-in, registration, synchronisation and diagnostics do not send inference pro
 The amount paid, the credit deposited and the amount debited are separate. For example, a ¥10 payment might add 20 credits. A request with a base cost of 0.01 and a multiplier of 3 would deduct 0.03 credits. This is an illustration only. Check actual costs in the site's usage records. Do not multiply historical debits by today's group ratio. Usage can include other clients on the same account.
 
 - Some sites block model listings at zero balance. A built-in `deepseek-flash` entry is a placeholder. Refresh the catalogue after credit arrives.
+- Since 0.16.96, a lost checkout response triggers one read-only check. Verify the original order number and amount due. If no order appears, check again or sign in to the same account on the site. Return to the form only after confirming you have not paid.
 - Check an existing order before attempting a new one. Verify the amount and any revised quote.
 - Two tabs on the same signed-in DSH instance can confirm a delivered order for two minutes after the first confirmation. After a restart, account change or longer delay, check the original order on the site.
 - If you have paid, if confirmation is pending, or if delivery failed, **do not pay twice**. Retain the order number and time for private support. An expired link alone does not settle an order.
 - The website may require a separate login. Check that it is the same account. The website link does not carry the gateway access token.
 
 **Several models in a minute?** Open **密钥与账户 → 近期用量**. The panel checks up to 100 records on the page and highlights the latest minute with non-streaming usage across at least eight distinct models. Other clients can appear here. This sample cannot identify the source or establish a full charge. Refresh older tabs after switching accounts.
+
+**Usage after closing the browser?** Stop the old DSH process. A background process may keep running after its tab is closed. If the offline check reports `legacy`, compare the installed version with the following ranges. Avoid reproducing charges by restarting an old version.
+
+- Versions 0.9.0 through 0.16.87 could probe models in the background, often at 15- or 20-minute intervals. Starting with 0.16.21 a key obtained during sign-in or registration could also prompt an immediate check.
+- Versions 0.16.88 and 0.16.89 cached successful checks for 72 hours. Failed checks, new models and forced checks could still cause requests.
+- Manual context measurement appeared in 0.7.0 and availability checks on refresh in 0.8.0. Both were removed along with scheduled checks in 0.16.90. Treat timing and version as clues and verify charges against the site's usage records.
 
 **Check usage after a timeout.** Automatic retries are off by default. Even with `retries` enabled, the plugin stops on recognized cancellations, timeouts and HTTP 408, 504 or 524. Other failures such as HTTP 429 and 502 may still trigger an opted-in retry before the first output. The site may have processed the original request and may charge for another attempt.
 
@@ -95,6 +102,7 @@ The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host'
 
 | Version | Change |
 |---|---|
+| 0.16.96 | Recover an interrupted checkout and bound the wait for response bodies |
 | 0.16.95 | Confirm the current chat model from settings, review usage clusters and refresh stale tabs after account changes |
 | 0.16.94 | Ask the original site to revoke the current refresh token on sign-out and flag unconfirmed requests |
 | 0.16.93 | Local session titles, actual vs base cost, payment confirmation and account isolation |

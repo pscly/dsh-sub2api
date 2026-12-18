@@ -256,7 +256,8 @@ function rechargeFixture(state, onRecharge) {
     tile(yuan) { return elements.find((el) => el.props.role === "radio" && el.children[0].children[0] === `¥${yuan}`); },
     field() { return elements.find((el) => el.props.inputMode === "decimal").props; },
     credit() { return elements.find((el) => el.props.className === "s2a-checkout-credit").children[0]; },
-    pay() { return elements.find((el) => el.children.includes("前往支付")).props; },
+    button(label) { return elements.find((el) => el.children.includes(label))?.props; },
+    pay() { return this.button("前往支付"); },
   };
 }
 
@@ -392,6 +393,60 @@ try {
   pass("自定义费率生效，live 返回后覆盖档位、基础倍率与预设");
 } catch (error) { fail("充值定价优先级", error); }
 finally { globalThis.fetch = savedFetch; }
+
+// The order submission and the subsequent read may both lose their replies.
+// A second click must only re-read the price page. A new order needs separate consent.
+try {
+  const calls = [], orders = [], windows = [];
+  const state = { ...pricing, apiBase: "https://relay.example.com", user: { id: 17 } };
+  window.open = (url) => {
+    const tab = { url, closed: false, close() { this.closed = true; } };
+    windows.push(tab);
+    return tab;
+  };
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    if (calls.length === 2) throw new TypeError("Failed to fetch");
+    return Response.json({ ok: true, data: { source: "live", multiplier: 2, presets: [10, 50] } });
+  };
+  const tab = rechargeFixture(state, async (amount) => {
+    orders.push(amount);
+    throw new TypeError("Failed to fetch");
+  });
+  tab.render();
+  const cleanups = tab.effects.map((effect) => effect());
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  tab.render();
+  tab.field().onChange({ target: { value: "10.25" } });
+  tab.render();
+  const begin = tab.pay().onClick;
+  await Promise.all([begin(), begin()]);
+  await settle();
+  tab.render();
+  assert.equal(calls.length, 2);
+  assert.equal(tab.pay(), undefined);
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].url, "about:blank");
+  assert.equal(windows[0].closed, true);
+  const retry = tab.button("重新核对订单").onClick;
+  retry();
+  retry();
+  await settle();
+  tab.render();
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(r => r.url === "/api/sub2api/recharge/pricing" && r.body.expectedUserId === 17));
+  assert.equal(tab.pay(), undefined);
+  tab.button("确认未支付，返回充值").onClick();
+  tab.render();
+  assert.equal(tab.field().value, "10.25");
+  assert.ok(tab.pay());
+  assert.deepEqual(orders, [10.25]);
+  assert.equal(windows.length, 1);
+  for (const cleanup of cleanups) cleanup?.();
+  pass("提交和核对都断网时保留金额，手动核对只读原单，连点不重复提交");
+} catch (error) { fail("丢失建单响应", error); }
+finally { globalThis.fetch = savedFetch; delete window.open; }
 
 console.log("\n[client] 零余额点余额徽章不直接开支付页");
 try {

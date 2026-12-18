@@ -416,3 +416,26 @@ test("when another client created an order after quoting, a checkout conflict ne
   await assert.rejects(createRechargeOrder({ ...deps, fetchImpl }), { code: "pay_pending_order" });
   assert.equal(count, 1);
 });
+
+test("only explicit cashier refusals skip the lost-response reconciliation path", async () => {
+  for (const [status, expected] of [
+    [400, "pay_rejected"], [401, "pay_rejected"], [403, "pay_rejected"], [419, "pay_rejected"],
+    [422, "pay_rejected"], [429, "pay_rejected"], [200, "pay_no_order"], [302, "pay_no_order"],
+    [408, "pay_no_order"], [409, "pay_no_order"], [500, "pay_no_order"], [504, "pay_no_order"],
+  ]) {
+    const requests = [];
+    const fetchImpl = async (url, init) => {
+      requests.push(init.method);
+      if (init.method === "GET") return cashier().fetchImpl(url, init);
+      return new Response("private-error-page", { status });
+    };
+    await assert.rejects(createRechargeOrder({ ...deps, fetchImpl }), error => {
+      assert.equal(error.code, expected, String(status));
+      assert.equal(error.status, status);
+      assert.ok(error.message.includes(String(status)));
+      assert.doesNotMatch(error.message, /private-error-page|test-access/);
+      return true;
+    });
+    assert.deepEqual(requests, ["GET", "POST"]);
+  }
+});

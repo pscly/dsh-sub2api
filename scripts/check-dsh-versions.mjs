@@ -12,8 +12,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const floors = {
-  "dsh-sub2api": { probesRemoved: "0.16.90", localTitles: "0.16.93", previous: "0.16.94", baseline: "0.16.95" },
-  "dsh-apis": { probesRemoved: "0.3.25", localTitles: "0.3.28", previous: "0.3.29", baseline: "0.3.30" },
+  "dsh-sub2api": { probesRemoved: "0.16.90", localTitles: "0.16.93", previous: "0.16.94", accountView: "0.16.95", baseline: "0.16.96" },
+  "dsh-apis": { probesRemoved: "0.3.25", localTitles: "0.3.28", previous: "0.3.29", accountView: "0.3.30", baseline: "0.3.31" },
 };
 const packages = [...Object.keys(floors), "dsh-api"];
 const plainVersion = /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/;
@@ -54,7 +54,8 @@ function status(name, version) {
   if (earlier(version, rule.probesRemoved)) return "legacy";
   if (earlier(version, rule.localTitles)) return "titles";
   if (earlier(version, rule.previous)) return name === "dsh-apis" ? "picker" : "logout";
-  if (earlier(version, rule.baseline)) return "account";
+  if (earlier(version, rule.accountView)) return "account";
+  if (earlier(version, rule.baseline)) return "timeout";
   return "baseline";
 }
 

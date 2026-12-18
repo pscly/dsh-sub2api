@@ -56,9 +56,10 @@ dsh plugin --profile <你的profile> add $PWD
 |---|---|---|
 | `test/smoke.mjs` | 21 | 登录、目录、对话、兑换和模拟收银台 |
 | `test/edges.mjs` | 106 | 宿主兼容、凭据、账户、错误翻译和文档 |
-| `test/client-load.mjs` | 15 | 客户端加载、渲染和交互 |
+| `test/client-load.mjs` | 16 | 客户端加载、渲染和交互 |
 
 - `test/safety.mjs` 覆盖本地标题、零重试、并发切换、身份准入与计费字段。
+- `test/client-deadline.mjs` 对响应头和响应体分别模拟等待超时，检查账号隔离和计时器清理。
 - `test/checkout.mjs` 检查实时报价、限额、订单恢复和签名地址。
 - `test/versions.mjs` 和 `test/turns.mjs` 覆盖离线版本核查和单次会话核对。用合成会话验证多帧 Zstandard、时间选择、损坏文件和隐私边界。不要提交真实会话文件。
 

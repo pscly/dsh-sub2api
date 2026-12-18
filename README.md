@@ -10,15 +10,17 @@
 dsh plugin --profile web add dsh-sub2api@latest
 ```
 
-把 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，进入 **设置 → dsh-sub2api** 核对版本。这份说明适用于 0.16.95 起的版本。
+把 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，进入 **设置 → dsh-sub2api** 核对版本。这份说明以 0.16.98 为准。
+
+第一次使用时，如果 DSH 弹出「开始使用」，可以先点右上角的 ×。在侧栏最底部的「… 更多」或头像里打开「设置」。窄屏向左滑动顶部的设置标签行，找到「dsh-sub2api」。
 
 在已有的 profile 上运行 `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0`，可核对这两个包的本地版本。面板与命令显示的版本不一致时，请检查是否连到了另一台设备、另一个 profile，或仍在运行的旧进程。
 
-**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）、`picker`（到账后聊天模型列表可能未更新）、`logout`（旧退出逻辑）、`account`（旧标签页可能混淆换号后的用量）、`timeout`（半截响应会让面板长时间等待）和 `checkout`（换号后可能仍显示原充值信息）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
+**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）、`picker`（到账后聊天模型列表可能未更新）、`logout`（旧退出逻辑）、`account`（旧标签页可能混淆换号后的用量）、`timeout`（半截响应会让面板长时间等待）和 `checkout`（换号或断网后需加强付款链接核对）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
 
 **安装后仍显示旧版？** 部分 DSH 使用的 pnpm 会等待新包发布满 24 小时，期间 `@latest` 可能仍选中上一版。建议保留校验设置，等待期结束后重新升级。可到[最新发布说明](https://github.com/pscly/dsh-sub2api/releases/latest)核对版本与安装包校验值。如果报 `ERR_PNPM_NO_MATCHING_VERSION`，先检查当前镜像是否已收录对应版本。无需卸载插件或重建账号。
 
-如需立即修复旧版问题，请先核对发布说明和校验值。确认版本后可使用 `dsh plugin --profile web add dsh-sub2api@0.16.97 --save-exact`。这会固定版本，后续升级要明确指定新的版本号。重启后再次核对面板。
+如需立即修复旧版问题，请先核对发布说明和校验值。确认版本后可使用 `dsh plugin --profile web add dsh-sub2api@0.16.98 --save-exact`。这会固定版本，后续升级要明确指定新的版本号。重启后再次核对面板。
 
 **从旧版升级时，请检查所有设备和仍在运行的进程。** 0.16.90 已移除可产生扣费的自动模型探测与上下文测量。0.16.93 起，插件默认在本机处理 DSH 自动会话标题，不主动重发断开的对话，也不会在安装时改写默认模型。旧版本已保存的默认模型仍由你在 DSH 中管理。
 
@@ -68,6 +70,7 @@ dsh plugin --profile web add dsh-sub2api@latest
 ## 充值卡住了怎么办
 
 - 站点拒绝零余额账号查看目录时，内置的 `deepseek-flash` 只是占位信息。到账后刷新目录再选模型。
+- **打开支付页或复制链接时提示核对？** 0.16.98 起会先确认当前账号、支付站和原单仍在等待付款。断网后请先核对原站的订单和余额，恢复后点「查询状态」。未确认前不会再次打开或复制。已付款请勿重复支付。换号前请关闭旧收银台，支付链接仅限本人使用，请勿转发。
 - **充值时换了账号或站点？** 0.16.97 起，检测到变化会隐藏旧金额和操作。点“刷新面板”，核对站点和账号后再决定是否打开充值。刷新失败时请检查连接。已经付款请先核对原账号的订单和余额。
 - 0.16.96 起，提交后断网会尝试只读核对一次。找回原单时，请核对订单号和收银台应付金额。没有找到时，先重新核对或在站点登录同一账号查账。确认未付款后再返回充值。0.16.97 起，在当前页面来回切换标签会保留待核对提示。重新加载整个页面后请先到站点查账。
 - 已有待支付订单时先查看原订单。若本站重新报价，请核对金额与预计到账额度后再确认。
@@ -120,6 +123,7 @@ dsh plugin --profile web add dsh-sub2api@latest
 
 | 版本 | 变更 |
 |---|---|
+| 0.16.98 | 打开或复制付款链接前核对账号和原单，查单失败时暂停支付入口 |
 | 0.16.97 | 换号后隐藏旧充值信息，刷新失败时保持保护，补齐建单回执不完整的处理 |
 | 0.16.96 | 充值提交中断时核对原单，面板读取响应正文也有超时上限 |
 | 0.16.95 | 从目录确认切换当前对话，帮助核对集中用量，换号后提醒旧页面刷新 |

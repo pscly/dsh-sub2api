@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const floors = {
-  "dsh-sub2api": { probesRemoved: "0.16.90", localTitles: "0.16.93", previous: "0.16.94", accountView: "0.16.95", timeoutFixed: "0.16.96", baseline: "0.16.97" },
+  "dsh-sub2api": { probesRemoved: "0.16.90", localTitles: "0.16.93", previous: "0.16.94", accountView: "0.16.95", timeoutFixed: "0.16.96", baseline: "0.16.98" },
   "dsh-apis": { probesRemoved: "0.3.25", localTitles: "0.3.28", previous: "0.3.29", accountView: "0.3.30", baseline: "0.3.31" },
 };
 const packages = [...Object.keys(floors), "dsh-api"];

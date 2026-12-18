@@ -222,7 +222,7 @@ try {
 
 // Exercise the real component and its callbacks through the same module factory.
 // Record its elements and keep hook state between calls; no payment site is contacted.
-function rechargeFixture(state, onRecharge) {
+function rechargeFixture(state, onRecharge, onPoll) {
   const slots = [], effects = [], elements = [];
   let cursor = 0, first = true;
   const react = {
@@ -244,12 +244,13 @@ function rechargeFixture(state, onRecharge) {
     },
     useEffect(effect) { if (first) effects.push(effect); },
   };
-  const { RechargeTab } = captured.factory(() => react);
+  const { RechargeTab, statusStore } = captured.factory(() => react);
+  statusStore.state = { loggedIn: true, ...state };
   return {
     render() {
       cursor = 0;
       elements.length = 0;
-      RechargeTab({ state: { loggedIn: true, ...state }, canRecharge: true, onRecharge });
+      RechargeTab({ state: { loggedIn: true, ...state }, canRecharge: true, onRecharge, onPoll });
       first = false;
     },
     effects,
@@ -405,6 +406,102 @@ try {
   pass("自定义费率生效，live 返回后覆盖档位、基础倍率与预设");
 } catch (error) { fail("充值定价优先级", error); }
 finally { globalThis.fetch = savedFetch; }
+
+// A previously valid URL is not permission to navigate. Exercise the real
+// component with a signed test order, asynchronous status and a fake tab.
+async function linkFixture() {
+  const state = { ...pricing, apiBase: "https://relay.example.com", payBase: "https://pay.example.com", user: { id: 17 } };
+  const orderNo = "TEST-101";
+  const expires = Math.floor(Date.now() / 1000) + 600;
+  const checkoutUrl = `${state.payBase}/checkout/${orderNo}?token=fake&expires=${expires}`;
+  const waiting = { tone: "pending", raw: { status: "pending", is_expired: false } };
+  const counters = { creates: 0, reads: 0, opened: 0, closed: 0 };
+  const next = [waiting];
+  globalThis.fetch = async () => Response.json({ ok: true, data: { source: "live", multiplier: 2, presets: [10] } });
+  window.open = () => ({
+    location: { replace(url) { assert.equal(url, checkoutUrl); counters.opened++; } },
+    close() { counters.closed++; },
+  });
+  const tab = rechargeFixture(state, async () => {
+    counters.creates++;
+    return { orderNo, checkoutUrl, expires, amountYuan: 10 };
+  }, async id => {
+    assert.equal(id, orderNo);
+    counters.reads++;
+    const reply = next.shift();
+    if (reply instanceof Error) throw reply;
+    return reply;
+  });
+  tab.render();
+  const cleanups = tab.effects.map((effect) => effect());
+  await new Promise(resolve => setImmediate(resolve));
+  tab.render();
+  const dispose = () => { for (const cleanup of cleanups) cleanup?.(); };
+  return { tab, next, waiting, counters, dispose };
+}
+
+try {
+  const { tab, next, counters, dispose, waiting } = await linkFixture();
+  try {
+    await tab.pay().onClick();
+    tab.render();
+    assert.deepEqual(counters, { creates: 1, reads: 1, opened: 1, closed: 0 });
+    const pay = tab.button("打开原支付页");
+    assert.ok(pay && !pay.href);
+    let release;
+    next.push(new Promise(resolve => { release = resolve; }));
+    const pending = pay.onClick();
+    await pay.onClick();
+    await tab.button("复制支付链接").onClick();
+    assert.equal(counters.reads, 2);
+    assert.equal(counters.opened, 1);
+    release(waiting);
+    await pending;
+    assert.equal(counters.opened, 2);
+    tab.render();
+    next.push(new TypeError("offline"));
+    await tab.button("打开原支付页").onClick();
+    tab.render();
+    assert.equal(tab.button("打开原支付页"), undefined);
+    assert.equal(tab.button("复制支付链接"), undefined);
+    assert.equal(tab.pay(), undefined);
+    assert.deepEqual(counters, { creates: 1, reads: 3, opened: 2, closed: 1 });
+    next.push(waiting);
+    await tab.button("查询状态").onClick();
+    tab.render();
+    next.push({ tone: "done", raw: { status: "approved", delivery_status: "succeeded" } });
+    await tab.button("打开原支付页").onClick();
+    tab.render();
+    assert.equal(tab.button("打开原支付页"), undefined);
+    assert.equal(tab.button("复制支付链接"), undefined);
+    assert.deepEqual(counters, { creates: 1, reads: 5, opened: 2, closed: 2 });
+    pass("查看或复制付款链接前核对原单，断网和已到账时不再打开");
+  } finally { dispose(); }
+} catch (error) { fail("核对原单后再打开", error); }
+finally { globalThis.fetch = savedFetch; delete window.open; }
+
+try {
+  for (const status of [
+    new TypeError("offline"), {}, { tone: "pending" }, { tone: "pending", raw: { status: "expired" } },
+    { tone: "pending", raw: { status: "pending", is_expired: true } },
+    { tone: "progress", raw: { status: "pending" } }, { tone: "progress", paid: true },
+    { tone: "pending", raw: { status: "pending", payment_notified_at: "now" } },
+    { tone: "pending", raw: { status: "pending", delivery_status: "succeeded" } },
+    { tone: "error", raw: { status: "cancelled" } },
+  ]) {
+    const { tab, counters, next, dispose } = await linkFixture();
+    try {
+      next[0] = status;
+      await tab.pay().onClick();
+      tab.render();
+      assert.equal(tab.button("打开原支付页"), undefined);
+      assert.equal(tab.button("复制支付链接"), undefined);
+      assert.deepEqual(counters, { creates: 1, reads: 1, opened: 0, closed: 1 });
+    } finally { dispose(); }
+  }
+  pass("首次跳转也需要明确的待付状态，异常响应不会触发再次下单");
+} catch (error) { fail("建单后核实付款状态", error); }
+finally { globalThis.fetch = savedFetch; delete window.open; }
 
 // The order submission and the subsequent read may both lose their replies.
 // A second click must only re-read the price page. A new order needs separate consent.

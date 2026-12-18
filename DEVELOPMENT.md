@@ -56,11 +56,12 @@ dsh plugin --profile <你的profile> add $PWD
 |---|---|---|
 | `test/smoke.mjs` | 21 | 登录、目录、对话、兑换和模拟收银台 |
 | `test/edges.mjs` | 106 | 宿主兼容、凭据、账户、错误翻译和文档 |
-| `test/client-load.mjs` | 17 | 客户端加载、渲染和交互 |
+| `test/client-load.mjs` | 19 | 客户端加载、渲染和交互 |
 
 - `test/safety.mjs` 覆盖本地标题、零重试、并发切换、身份准入与计费字段。
 - `test/client-deadline.mjs` 对响应头和响应体分别模拟等待超时，检查计时器清理、换号后旧响应隔离、刷新失败和待核对充值信息的生命周期。
-- `test/checkout.mjs` 检查实时报价、限额、订单恢复和签名地址。
+- `test/checkout.mjs` 检查实时报价、限额、订单恢复、账号与支付站变更、迟到的查单回执和签名地址。
+- 打开或复制原支付链接前，先通过 `/recharge/status` 只读核对原单，再通过 `/recharge/check-link` 核对当前 DSH 内存里的身份和最近查单结果。后者不访问收银台，不返回支付链接，也不延长原单有效期。不能根据查单失败自动补建订单。
 - `test/versions.mjs` 和 `test/turns.mjs` 覆盖离线版本核查和单次会话核对。用合成会话验证多帧 Zstandard、时间选择、损坏文件和隐私边界。不要提交真实会话文件。
 
 发版前核对远端分支、npm 当前版本和锁文件。运行 `npm test`、`npm run check:all`，使用 `npm pack` 生成待发布包，装进隔离 profile 测试。目录同步、诊断与设置默认模型必须产生零推理请求。对话和支付使用模拟服务验证。真实站点验证须使用专用账号，任何计费验证必须由操作者明确发起。

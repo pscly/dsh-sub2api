@@ -300,15 +300,42 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   assert.equal(orders, 1);
   assert.equal((await call("/recharge/pricing", { expectedBase: "https://other.invalid" })).code, "site_changed");
   assert.equal((await call("/recharge/status", { orderNo, expectedUserId: -1 })).code, "account_changed");
-  const resumed = await call("/recharge/pricing", { expectedUserId, expectedBase: apiBase });
+  for (const path of ["/recharge", "/recharge/pricing", "/recharge/status", "/recharge/link"]) {
+    const wrong = await call(path, { ...quote, orderNo, expectedPayBase: "https://other.invalid" });
+    assert.equal(wrong.status, 409);
+    assert.equal(wrong.code, "site_changed");
+  }
+  assert.equal(statusReads, 0);
+  const resumed = await call("/recharge/pricing", { expectedUserId, expectedBase: apiBase, expectedPayBase: payBase });
   assert.equal(resumed.data.pendingOrder.orderNo, orderNo);
   assert.equal(resumed.data.pendingOrder.payableYuan, 50.03);
   assert.equal((await call("/recharge", quote)).code, "pay_pending_order");
   assert.equal(orders, 1);
   const poll = async () => call("/recharge/status", { orderNo });
+  const context = {
+    expectedUserId, expectedBase: apiBase, expectedPayBase: payBase,
+    expectedViewId: (await call("/status")).data.viewId, orderNo,
+  };
+  const checkLink = async (fields = {}) => call("/recharge/check-link", { ...context, ...fields });
+  assert.deepEqual((await checkLink()).data, { current: false });
   assert.equal((await poll()).data.tone, "pending");
+  assert.deepEqual((await checkLink()).data, { current: true });
+  assert.deepEqual((await checkLink({ expectedViewId: undefined })).data, { current: false });
+  assert.equal((await checkLink({ expectedUserId: -1 })).code, "account_changed");
+  assert.equal((await checkLink({ expectedViewId: "different" })).code, "account_changed");
+  assert.equal((await checkLink({ expectedPayBase: "https://other.invalid" })).code, "site_changed");
+  assert.deepEqual((await checkLink({ orderNo: "OTHER" })).data, { current: false });
+  const now = Date.now();
+  const later = t.mock.method(Date, "now", () => now + 16_000);
+  assert.deepEqual((await checkLink()).data, { current: false });
+  later.mock.restore();
+  assert.equal(statusReads, 1, "local final check never contacts the cashier");
   state = { status: "pending", message: "已提交确认" };
   assert.equal((await poll()).data.tone, "progress");
+  assert.deepEqual((await checkLink()).data, { current: false });
+  state = { status: "pending" };
+  assert.equal((await poll()).data.tone, "progress", "an old pending response cannot reopen a notified order");
+  assert.deepEqual((await checkLink()).data, { current: false });
   state = { status: "approved", delivery_status: "failed" };
   assert.equal((await poll()).data.paid, true);
   state = { status: "approved", delivery_status: "succeeded", notice: "private payment notice" };
@@ -320,6 +347,7 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   // carries no balance snapshot, payment notice, signed URL or token.
   const delayed = await poll();
   assert.equal(delayed.data?.tone, "done");
+  assert.deepEqual((await checkLink()).data, { current: false });
   assert.deepEqual(delayed.data.raw, { status: "approved", delivery_status: "succeeded" });
   assert.doesNotMatch(JSON.stringify(delayed.data), /private|checkout|profile|token|models|email/i);
   assert.equal(statusReads - readsBefore, 1);
@@ -404,6 +432,22 @@ test("a legacy public cashier is still usable before its server upgrade", async 
   assert.equal(heads, 1);
   assert.equal(mock.posts.length, 1);
   assert.equal(mock.posts[0].get("token"), deps.token);
+});
+
+test("a contradictory pending receipt never invites another payment", () => {
+  assert.equal(describeOrderStatus({
+    status: "pending", delivery_status: "pending", is_expired: false, notice: "请勿重复支付",
+  }).tone, "pending");
+  assert.equal(describeOrderStatus({ status: "pending", message: "已提交确认" }).notified, true);
+  for (const signals of [
+    { delivery_status: "succeeded" }, { delivery_status: "failed" },
+    { paid: true }, { approved_at: 3 }, { delivered_at: 4 },
+    { notice: "已收款，正在处理" }, { message: "正在确认到账" },
+  ]) {
+    const state = describeOrderStatus({ status: "pending", ...signals });
+    assert.equal(state.tone, "progress");
+    assert.notEqual(state.paid, true, "an inconsistent response cannot confirm payment either");
+  }
 });
 
 test("when another client created an order after quoting, a checkout conflict never retries", async () => {

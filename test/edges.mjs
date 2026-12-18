@@ -1402,7 +1402,11 @@ try {
   for (const match of client.matchAll(/className:\s*"([^"]+)"/g)) {
     for (const token of match[1].split(/\s+/)) if (token.startsWith("s2a-")) used.add(token);
   }
-  for (const match of client.matchAll(/"([^"]*\bs2a-[a-zA-Z0-9-]+\b[^"]*)"/g)) {
+  // An id and its ARIA references name a labelled region, not a class.
+  // Strip only those attribute values. The same spelling in className must
+  // still be checked, including in conditionals below.
+  const withoutIds = client.replace(/(?:\bid|"aria-(?:labelledby|describedby|controls)"):\s*"s2a-[a-zA-Z0-9-]+"/g, "");
+  for (const match of withoutIds.matchAll(/"([^"]*\bs2a-[a-zA-Z0-9-]+\b[^"]*)"/g)) {
     for (const token of match[1].split(/\s+/)) if (token.startsWith("s2a-")) used.add(token);
   }
   // Template-literal prefixes (`s2a-btn-${variant}`) end in a dash; they are not classes.
@@ -3369,8 +3373,10 @@ try {
   const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
   // DSH 多数时候开在 http://192.168.x.x，属于非安全上下文：navigator.clipboard 不存在或直接拒绝
   assert.match(client, /document\.execCommand\?\.\("copy"\)/, "要有 execCommand 兜底");
-  assert.match(client, /setShowText\(true\)/, "两条路都失败时要把内容显示出来");
-  assert.match(client, /s2a-fallback-pre/, "要有一段可手动选中的文本");
+  const feedback = client.slice(client.indexOf("function FeedbackTab("), client.indexOf("function Section("));
+  assert.match(feedback, /setShowTextKey\(reqKey\)/, "两条路都失败时要把内容显示出来");
+  assert.match(feedback, /showTextKey === feedbackKey/, "手动复制区只属于当前反馈账号");
+  assert.match(feedback, /className: "s2a-fallback-pre", tabIndex: 0/, "手动复制区应可用键盘聚焦");
   assert.ok(!/catch \{\s*setCopied\(false\);\s*\}/.test(client), "不能再静默失败");
   pass("复制失败有兜底", "clipboard → execCommand → 屏幕上的可选文本，三级降级");
 } catch (error) { fail("复制失败有兜底", error); }

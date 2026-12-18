@@ -10,11 +10,11 @@ Connect [sub2api](https://github.com/Wei-Shaw/sub2api) to DeepSeek Harness. Chec
 dsh plugin --profile web add dsh-sub2api@latest
 ```
 
-Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. This guide covers 0.16.93 and later.
+Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. This guide covers 0.16.95 and later.
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
-**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up) and `logout` (earlier sign-out handling). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
+**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling) and `account` (stale tabs can mix up usage after an account switch). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
 
 **Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum.
 
@@ -27,11 +27,13 @@ An upgrade can require a fresh sign-in if local records cannot confirm which sit
 1. Verify the domain before entering credentials. The selected gateway receives sign-in and inference requests. Self-hosted users should configure their server first.
 2. Sign in or explicitly select registration. Use the website for email verification, captcha, invitations or agreements. By default the plugin reuses or creates a key named `dsh`.
 3. Check the balance and group rate. New accounts can start without credit. If needed, redeem a code or check the principal and estimated credit before opening checkout.
-4. After delivery or redemption, use **去选模型** to see your available models. Pick a listed model under `sub2api` in the composer. Only set a default if you want it for future conversations. Existing chats may keep their previous selections.
+4. After delivery or redemption, choose **去选模型**. Choose a visible model. Check the site and pricing, then select **确认并回到对话**. This switches the current chat without sending a message. If the action is unavailable, choose a model under `sub2api` in the chat composer.
 
-![Account and balance with simulated data](https://raw.githubusercontent.com/pscly/dsh-sub2api/main/assets/screenshots/panel.png)
+**Which chats change?** On the DSH versions tested, both the plugin switch and the native composer also remember your choice for new chats. Use the separate default action to change future conversations only.
 
-The screenshot uses a simulated account. Prices, models and balances come from your own site.
+![Account and balance with simulated data](https://cdn.jsdelivr.net/npm/dsh-sub2api@0.16.95/assets/screenshots/panel.png)
+
+The screenshot uses a simulated account. Prices, models and balances come from your own site. [Open the screenshot](https://github.com/pscly/dsh-sub2api/blob/main/assets/screenshots/panel.png)
 
 ## Charges and payment
 
@@ -41,8 +43,15 @@ The amount paid, the credit deposited and the amount debited are separate. For e
 
 - Some sites block model listings at zero balance. A built-in `deepseek-flash` entry is a placeholder. Refresh the catalogue after credit arrives.
 - Check an existing order before attempting a new one. Verify the amount and any revised quote.
+- Two tabs on the same signed-in DSH instance can confirm a delivered order for two minutes after the first confirmation. After a restart, account change or longer delay, check the original order on the site.
 - If you have paid, if confirmation is pending, or if delivery failed, **do not pay twice**. Retain the order number and time for private support. An expired link alone does not settle an order.
 - The website may require a separate login. Check that it is the same account. The website link does not carry the gateway access token.
+
+**Several models in a minute?** Open **密钥与账户 → 近期用量**. The panel checks up to 100 records on the page and highlights the latest minute with non-streaming usage across at least eight distinct models. Other clients can appear here. This sample cannot identify the source or establish a full charge. Refresh older tabs after switching accounts.
+
+**Check usage after a timeout.** Automatic retries are off by default. Even with `retries` enabled, the plugin stops on recognized cancellations, timeouts and HTTP 408, 504 or 524. Other failures such as HTTP 429 and 502 may still trigger an opted-in retry before the first output. The site may have processed the original request and may charge for another attempt.
+
+**Compare this DSH process with your bill.** In usage history, expand up to eight completed attempts for the current account. Compare the local time and model with the site's records. A tool result, context compaction, automatic review or timeline report can trigger another request. Unknown purposes are grouped under Other. An attempt can fail, stop early or be retried. Only the site can confirm a charge. These local records reset on a restart or account change.
 
 **More than one charge for one message?** A model may ask to read a file and answer after the tool returns. [Check the local steps and token counts](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-turn.md#check-one-conversation-offline) against site usage. Keep your original conversation file private.
 
@@ -79,13 +88,14 @@ Commands include `/sub2api status`, `/sub2api balance`, `/sub2api models`, `/sub
 
 ## Compatibility
 
-The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host's Node requirement as well. Web profiles were checked on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.1 and 0.3.0-rc.3. On 0.2.1-rc.2, complete or dismiss the host's initial welcome dialog to open settings.
+The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host's Node requirement as well. Web profiles were checked on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.1, 0.3.0-rc.2 and 0.3.0-rc.3. On 0.2.1-rc.2, complete or dismiss the host's initial welcome dialog to open settings.
 
 <details>
 <summary>Selected changes affecting billing and sign-in</summary>
 
 | Version | Change |
 |---|---|
+| 0.16.95 | Confirm the current chat model from settings, review usage clusters and refresh stale tabs after account changes |
 | 0.16.94 | Ask the original site to revoke the current refresh token on sign-out and flag unconfirmed requests |
 | 0.16.93 | Local session titles, actual vs base cost, payment confirmation and account isolation |
 | 0.16.92 | Consistent catalogue counts and recovery after funding |

@@ -44,6 +44,26 @@ test("read limits and the current pay-centre tier table, including the boundarie
   assert.equal(parsePayPricing(form([rates[0], { min: 30, multiplier: 0 }])), undefined);
 });
 
+test("round positive half cents like the cashier before matching a quote", async () => {
+  // A binary division such as 50.05 / 0.4 is just below the mathematical half.
+  // The active PHP number_format rule credits 125.13 rather than 125.12.
+  const price = parsePayPricing(form());
+  for (const [amount, expected] of [[50.04, 125.10], [50.05, 125.13], [50.06, 125.15], [50.15, 125.38]]) {
+    assert.equal(creditFor(amount, price.tiers, price.multiplier), expected);
+  }
+  assert.equal(creditFor(100.10, [{ minYuan: 100, rate: 0.8 }]), 125.13);
+  assert.equal(creditFor(1, [], 1.005), 1.01);
+  assert.equal(creditFor(1, [], 1.004999), 1);
+  assert.equal(creditFor(100.10, [{ minYuan: 100, rate: 0.80000001 }]), 125.12);
+  const { fetchImpl, posts } = cashier();
+  const quote = { ...deps, fetchImpl, amountYuan: 50.05 };
+  await assert.rejects(createRechargeOrder({ ...quote, expectedCredit: 125.12 }), { code: "pay_quote_changed" });
+  assert.equal(posts.length, 0);
+  await createRechargeOrder({ ...quote, expectedCredit: 125.13 });
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].get("amount_yuan"), "50.05");
+});
+
 test("never submit an out-of-range amount, including when the template changes", async () => {
   for (const html of [form(), form().replace("const tiers", "const unknown")]) {
     const { fetchImpl, posts } = cashier(checkout, html);
@@ -119,6 +139,31 @@ test("stale or unverifiable quotes stop before the order POST", async () => {
   assert.equal(posts.length, 1);
 });
 
+test("an estimate keeps live input limits and must agree if the price returns", async () => {
+  const legacy = form().replace("const tiers", "const legacyTiers");
+  const before = cashier(checkout, legacy);
+  const limits = await readPayPricing({ ...deps, fetchImpl: before.fetchImpl });
+  assert.equal(limits.minYuan, 1);
+  assert.equal(limits.maxYuan, 5000);
+  assert.equal(limits.multiplier, undefined);
+
+  // Genuine estimate-only checkout remains available on a legacy template.
+  await createRechargeOrder({ ...deps, fetchImpl: before.fetchImpl, estimatedCredit: 100 });
+  assert.equal(before.posts.length, 1);
+  await assert.rejects(createRechargeOrder({
+    ...deps, fetchImpl: before.fetchImpl, expectedCredit: 100, estimatedCredit: 100,
+  }), { code: "pay_quote_changed" });
+  assert.equal(before.posts.length, 1);
+
+  const { fetchImpl, posts } = cashier();
+  for (const shown of [100, 200, null, "125", true]) {
+    await assert.rejects(createRechargeOrder({ ...deps, fetchImpl, estimatedCredit: shown }), { code: "pay_quote_changed" });
+  }
+  assert.equal(posts.length, 0);
+  await createRechargeOrder({ ...deps, fetchImpl, estimatedCredit: 125 });
+  assert.equal(posts.length, 1);
+});
+
 test("pending orders survive a missing rate table and retain the original payable amount", async () => {
   const markup = `<section class="sheet pending-order"><h2>有一笔待支付订单<span class="num">¥1,000.03</span></h2>
     <a class="primary" href="${checkout.replace("&", "&amp;")}&amp;user_id=12">查看原订单</a></section>`;
@@ -150,6 +195,7 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   let orders = 0;
   let pending = "";
   let state = { status: "pending" };
+  let statusReads = 0;
   const started = new Promise((resolve) => { start = resolve; });
   const gate = new Promise((resolve) => { finish = resolve; });
   const pay = startFakePayCenter({
@@ -161,7 +207,11 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
       await gate;
       pending = `<section class="pending-order"><span>¥50.03</span><a href="${url}">查看原订单</a></section>`;
     },
-    status: () => state,
+    status: async () => {
+      statusReads++;
+      if (state.delivery_status === "succeeded") await new Promise((resolve) => setTimeout(resolve, 100));
+      return state;
+    },
   });
   const payBase = await pay.listen();
   t.after(() => pay.close());
@@ -174,8 +224,10 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   });
   const harness = await startRouteHarness(host.registered.routes);
   t.after(() => harness.close());
-  const call = async (path, body) => {
-    const response = await fetch(harness.base + "/api/sub2api" + path, body === undefined ? {} : {
+  const call = async (path, body, viewId) => {
+    const response = await fetch(harness.base + "/api/sub2api" + path, body === undefined ? {
+      headers: viewId === undefined ? {} : { "X-DSH-Account-View": viewId },
+    } : {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     return { status: response.status, ...(await response.json()) };
@@ -194,7 +246,30 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   assert.equal((await call("/auth", login)).ok, true);
   assert.equal((await call("/auth", login)).code, "email_taken");
   assert.equal(sub.users.size, 1);
-  const expectedUserId = (await call("/status")).data.user.id;
+  const firstView = (await call("/status")).data;
+  const expectedUserId = firstView.user.id;
+  assert.match(firstView.viewId, /^[0-9a-f-]{36}$/);
+  assert.equal((await call("/models", undefined, firstView.viewId)).data.viewId, firstView.viewId);
+  assert.equal((await call("/status")).data.viewId, firstView.viewId);
+  for (const missing of [null, false, " ", "0xFF", []]) {
+    sub.users.get(login.email).balance = missing;
+    assert.equal((await call("/status")).data.profile.balance, null);
+    const { checks } = (await call("/diagnose")).data;
+    const info = checks.find(x => x.id === "balance");
+    assert.doesNotMatch(checks.find(x => x.id === "catalog").detail, /余额为 ?0|充值后自动/);
+    assert.equal(info.detail, "未知");
+    assert.equal(info.known, false);
+  }
+  sub.users.get(login.email).balance = "-0.000001";
+  const negativeChecks = (await call("/diagnose")).data.checks;
+  assert.doesNotMatch(negativeChecks.find(x => x.id === "catalog").detail, /余额为 ?0/);
+  const negative = negativeChecks.find(x => x.id === "balance");
+  assert.match(negative.detail, /-0\.000001/);
+  assert.equal(negative.known, true);
+  sub.users.get(login.email).balance = 0;
+  const zero = (await call("/diagnose")).data.checks.find(x => x.id === "balance");
+  assert.equal(zero.known, true);
+  assert.equal(zero.detail, "0.00 额度");
   const discover = host.registered.discoveries[0].discover;
   await assert.rejects(discover({ baseURL: apiBase + "/different-tenant/v1" }), { code: "draft_key_required" });
   await assert.rejects(discover({ baseURL: "https://user@example.org", apiKey: "dummy" }), { code: "invalid_base" });
@@ -208,6 +283,9 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   assert.equal((await call("/recharge", { ...quote, expectedUserId: -1 })).code, "account_changed");
   assert.equal((await call("/recharge", { ...quote, expectedCredit: 95 })).code, "pay_quote_changed");
   assert.equal(orders, 0);
+  assert.equal((await call("/recharge", {
+    amountYuan: 50, expectedUserId, estimatedCredit: 100,
+  })).code, "pay_quote_changed");
   const creating = call("/recharge", quote);
   const first = await Promise.race([started, creating]);
   const duplicate = await call("/recharge", quote);
@@ -233,15 +311,43 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   assert.equal((await poll()).data.tone, "progress");
   state = { status: "approved", delivery_status: "failed" };
   assert.equal((await poll()).data.paid, true);
-  state = { status: "approved", delivery_status: "succeeded" };
-  assert.equal((await poll()).data.tone, "done");
-  assert.equal((await poll()).code, "order_gone");
+  state = { status: "approved", delivery_status: "succeeded", notice: "private payment notice" };
+  const readsBefore = statusReads;
+  const settled = await Promise.all([poll(), poll(), poll()]);
+  assert.ok(settled.every((r) => r.data?.tone === "done"));
+  assert.equal(statusReads - readsBefore, 1, "only one simultaneous cashier GET");
+  // A tab that missed delivery must not see a missing order. The delayed reply
+  // carries no balance snapshot, payment notice, signed URL or token.
+  const delayed = await poll();
+  assert.equal(delayed.data?.tone, "done");
+  assert.deepEqual(delayed.data.raw, { status: "approved", delivery_status: "succeeded" });
+  assert.doesNotMatch(JSON.stringify(delayed.data), /private|checkout|profile|token|models|email/i);
+  assert.equal(statusReads - readsBefore, 1);
+  assert.equal((await call("/recharge/status", { orderNo, expectedUserId: -1 })).code, "account_changed");
+  assert.equal((await call("/recharge/pricing", {})).data.pendingOrder, null,
+    "a stale pricing response cannot revive a delivered checkout");
+  const time = Date.now();
+  const clock = t.mock.method(Date, "now", () => time + 121_000);
+  try { assert.equal((await poll()).code, "order_gone"); }
+  finally { clock.mock.restore(); }
+  // A new login discards both the signed lookup and its settlement marker.
   assert.equal((await call("/recharge/pricing", {})).data.pendingOrder.orderNo, orderNo);
+  assert.equal((await poll()).data.tone, "done");
   assert.equal((await call("/auth", { ...login, email: "second@example.org" })).ok, true);
   assert.equal((await poll()).code, "order_gone");
   assert.equal((await call("/recharge/pricing", { expectedUserId })).code, "account_changed");
   assert.equal((await call("/redeem", { code: "GIFT", expectedUserId })).code, "account_changed");
   assert.equal((await call("/status")).data.profile.balance, 0);
+  const second = (await call("/status")).data;
+  assert.notEqual(second.viewId, firstView.viewId);
+  for (const path of ["/usage", "/profile", "/models", "/diagnose"]) {
+    const result = await call(path, undefined, firstView.viewId);
+    assert.equal(result.status, 409);
+    assert.equal(result.code, "account_changed");
+    assert.equal(result.data, undefined);
+  }
+  assert.equal((await call("/models", undefined, second.viewId)).data.viewId, second.viewId);
+  assert.equal((await call("/models")).status, 200);
 });
 
 test("the public cashier can switch to Bearer without leaking a token into a URL or the form", async () => {

@@ -45,10 +45,10 @@ test("the check finds both legacy packages in different profiles without disclos
   assert.deepEqual(run("--show-names").packages.map(p => p.profile), ["private-person", "web"]);
 });
 
-test("the three cutoffs are compared numerically, including versions with a three-digit patch", t => {
+test("the upgrade cutoffs are compared numerically, including versions with a three-digit patch", t => {
   const { run, profile, plugin } = lab(t);
   for (const [name, sub, api] of [["a", "0.16.90", "0.3.25"], ["b", "0.16.93", "0.3.27"],
-    ["c", "0.16.94", "0.3.28"], ["d", "0.16.100", "0.4.0"]]) {
+    ["c", "0.16.94", "0.3.28"], ["d", "0.16.95", "0.3.29"], ["e", "0.16.100", "0.3.30"], ["f", "0.17.0", "0.4.0"]]) {
     profile(name);
     plugin(name, "dsh-sub2api", sub);
     plugin(name, "dsh-apis", api);
@@ -56,9 +56,9 @@ test("the three cutoffs are compared numerically, including versions with a thre
   const r = run();
   assert.equal(r.code, 1);
   assert.deepEqual(r.packages.filter(p => p.name === "dsh-sub2api").map(p => p.status),
-    ["titles", "logout", "baseline", "baseline"]);
+    ["titles", "logout", "account", "baseline", "baseline", "baseline"]);
   assert.deepEqual(r.packages.filter(p => p.name === "dsh-apis").map(p => p.status),
-    ["titles", "titles", "picker", "baseline"]);
+    ["titles", "titles", "picker", "account", "baseline", "baseline"]);
 });
 
 test("an empty home stays empty and yields no assertion about running processes", t => {
@@ -73,7 +73,7 @@ test("an empty home stays empty and yields no assertion about running processes"
 test("only direct manifests count, including pnpm links, without loading plugin code", t => {
   const { run, home, profile, profiles, manifest } = lab(t);
   const store = join(home, "store");
-  manifest(store, { name: "dsh-apis", version: "0.3.29", main: "index.cjs" });
+  manifest(store, { name: "dsh-apis", version: "0.3.30", main: "index.cjs" });
   writeFileSync(join(store, "index.cjs"), "throw Error('secret')");
   profile("web", { dependencies: { "dsh-apis": "^0.3.27" } });
   const modules = join(profiles, "web", "node_modules");
@@ -81,7 +81,7 @@ test("only direct manifests count, including pnpm links, without loading plugin 
   symlinkSync(store, join(modules, "dsh-apis"), "junction");
   const r = run();
   assert.equal(r.code, 0);
-  assert.deepEqual(r.packages, [{ profile: 1, name: "dsh-apis", version: "0.3.29", status: "baseline" }]);
+  assert.deepEqual(r.packages, [{ profile: 1, name: "dsh-apis", version: "0.3.30", status: "baseline" }]);
 });
 
 test("missing installs, bad manifests, prereleases and the singular package need manual review", t => {
@@ -130,12 +130,12 @@ test("the default DSH home, literal tilde and custom path all select the intende
   const { home, manifest } = lab(t);
   const base = join(home, ".dsh", "profiles", "a");
   manifest(base, {});
-  manifest(join(base, "node_modules", "dsh-apis"), { name: "dsh-apis", version: "0.3.29" });
+  manifest(join(base, "node_modules", "dsh-apis"), { name: "dsh-apis", version: "0.3.30" });
   for (const root of ["", "  ", "~/.dsh", join(home, ".dsh")]) {
     const result = spawnSync(process.execPath, [checker], {
       env: { ...process.env, HOME: home, USERPROFILE: home, DSH_HOME: root }, encoding: "utf8", timeout: 8000,
     });
     assert.equal(result.status, 0);
-    assert.equal(JSON.parse(result.stdout).packages[0].version, "0.3.29");
+    assert.equal(JSON.parse(result.stdout).packages[0].version, "0.3.30");
   }
 });

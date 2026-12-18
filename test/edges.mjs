@@ -1830,19 +1830,38 @@ try {
 
 console.log("\n[AW] 并发登录不能各建一个密钥");
 try {
-  const { readFile } = await import("node:fs/promises");
-  const routes = await readFile(new URL("../lib/routes.js", import.meta.url), "utf8");
-
-  // Measured against the live gateway: six concurrent sign-ins on an account with no key
-  // left four keys named `dsh`, because each call listed keys, saw none, and created one.
-  // The gateway does not refuse duplicate names.
-  assert.match(routes, /authInFlight/, "登录需要串行化");
-  assert.match(routes, /while \(authInFlight !== undefined\)/, "后到的请求要等前一个完成");
-  // The wait has to precede the listing, or it protects nothing.
-  const waitAt = routes.indexOf("while (authInFlight !== undefined)");
-  const listAt = routes.indexOf("api.listKeys");
-  assert.ok(waitAt > 0 && listAt > waitAt, "等待必须在读取密钥列表之前");
-
+  // Read-only diagnosis also lists keys. Test the observable effect of the
+  // sign-in lock, independent of the order in which helpers appear in the file.
+  const { startFakeSub2Api, startRouteHarness } = await import("./fake-world.mjs");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "sub2api-concurrent-"));
+  const gateway = startFakeSub2Api();
+  const apiBase = await gateway.listen();
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  apply(host.ctx, { apiBase, payBase: "", panelPath: join(dir, "panel.json"),
+    modelsCachePath: join(dir, "models.json"), selectionPath: join(dir, "selection.json") });
+  const harness = await startRouteHarness(host.registered.routes);
+  try {
+    const send = (url) => fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "parallel@example.org", password: "mock-secret" }),
+    });
+    assert.ok((await send(`${apiBase}/api/v1/auth/register`)).ok);
+    assert.equal(gateway.keys.length, 0);
+    const responses = await Promise.all(Array.from({ length: 6 }, () => send(`${harness.base}/api/sub2api/auth`)));
+    const results = await Promise.all(responses.map((response) => response.json()));
+    assert(results.every((entry) => entry.ok && entry.data?.state?.hasKey));
+    assert.equal(gateway.keys.length, 1);
+    assert.equal(gateway.keys[0].name, "dsh");
+  } finally {
+    await harness.close();
+    await gateway.close();
+    await rm(dir, { recursive: true, force: true });
+  }
   pass("登录幂等", "并发请求排队，只建一个密钥");
 } catch (error) { fail("登录幂等", error); }
 

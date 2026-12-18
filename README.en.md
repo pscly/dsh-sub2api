@@ -10,21 +10,29 @@ Connect [sub2api](https://github.com/Wei-Shaw/sub2api) to DeepSeek Harness. Chec
 dsh plugin --profile web add dsh-sub2api@latest
 ```
 
-Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. This guide covers 0.16.98.
+Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. This guide covers 0.16.99.
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
 If the DSH welcome prompt appears, close it and open Settings from the bottom menu or avatar in the sidebar. On a narrow screen, swipe left across the settings tabs to reach dsh-sub2api.
 
-**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch), `timeout` (a partial response can leave the panel waiting) and `checkout` (payment links may remain usable after a connection loss or account change). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
+**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch), `timeout` (a partial response can leave the panel waiting), `checkout` (payment links may remain usable after a connection loss or account change), `pricing` (missing quotes after top-up) and `group` (the active key group is unclear). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
 
 **Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum. If you see `ERR_PNPM_NO_MATCHING_VERSION`, check whether your package mirror lists that version. Keep your plugin and account in place.
 
-For an immediate fix, verify the release and its checksum first. Run `dsh plugin --profile web add dsh-sub2api@0.16.98 --save-exact` to pin this release. Specify a newer version explicitly for future upgrades. Restart the profile and confirm the panel version.
+For an immediate fix, verify the release and its checksum first. Run `dsh plugin --profile web add dsh-sub2api@0.16.99 --save-exact` to pin this release. Specify a newer version explicitly for future upgrades. Restart the profile and confirm the panel version.
 
 **Check every device and running process.** Automatic availability and context probes were removed in 0.16.90. Starting with 0.16.93 the plugin handles automatic session titles locally by default, disables automatic chat retries and leaves the host's default model unchanged on install. Existing selections remain under your control.
 
 An upgrade can require a fresh sign-in if local records cannot confirm which site owns the old session. Check the domain and use your existing account. You do not need to register or pay again.
+
+## Missing a model on the same account?
+
+Check the active key group under **Keys and account (密钥与账户)**. `sub2api` is the provider name. Run **Diagnostics (诊断)** to compare the group with your sign-in configuration and check how many aliases were merged. Neither check sends a model request.
+
+- Reset filters and sync the catalog. If the site refuses access, verify your key, credit and permissions. If sync succeeds and a model is still missing, check the group. A top-up will not change groups. Keep your working key while you investigate.
+- Upgrades can preserve an active session with an older key. The public bundle requests `-用户-` by default. Signing in again can select or create a key in the configured group while retaining the working key from the old group. Check rates and model availability before switching.
+- Masked keys and partial lists can prevent verification. Check the group on the site. Keep key values private.
 
 ## First conversation
 
@@ -96,7 +104,7 @@ Merge this entry into the active profile's `cordis.patch.yml`, restart and verif
     billableSessionTitles: false
 ```
 
-`groupId` or `keyGroup` selects a group. `autoProvision: false` disables automatic key provisioning. Management calls use `controlTimeoutMs` (12000). Model and idle limits use `requestTimeoutMs` and `streamIdleTimeoutMs` (300000 each). Values are in milliseconds. Review [historical context limits](docs/context-windows.md) if the gateway does not publish its own.
+`groupId` or `keyGroup` selects a group. If your server lacks `-用户-`, specify a group on your server, or clear `groupId` and set `keyGroup` to `""` for automatic selection. An unverified group name stops provisioning. `autoProvision: false` disables automatic key provisioning. Management calls use `controlTimeoutMs` (12000). Model and idle limits use `requestTimeoutMs` and `streamIdleTimeoutMs` (300000 each). Values are in milliseconds. Review [historical context limits](docs/context-windows.md) if the gateway does not publish its own.
 
 Commands include `/sub2api status`, `/sub2api balance`, `/sub2api models`, `/sub2api models all` and `/sub2api recharge`. Read-only agent tools are `sub2api_status` and `sub2api_models`.
 
@@ -109,6 +117,7 @@ The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host'
 
 | Version | Change |
 |---|---|
+| 0.16.99 | Check the active key group, sign-in preferences and merged aliases |
 | 0.16.98 | Verify the account and order before opening or copying a payment link |
 | 0.16.97 | Hide stale checkout details until a fresh status is available and check incomplete order confirmations |
 | 0.16.96 | Recover an interrupted checkout and bound the wait for response bodies |

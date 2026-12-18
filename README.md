@@ -10,21 +10,29 @@
 dsh plugin --profile web add dsh-sub2api@latest
 ```
 
-把 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，进入 **设置 → dsh-sub2api** 核对版本。这份说明以 0.16.98 为准。
+把 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，进入 **设置 → dsh-sub2api** 核对版本。这份说明以 0.16.99 为准。
 
 第一次使用时，如果 DSH 弹出「开始使用」，可以先点右上角的 ×。在侧栏最底部的「… 更多」或头像里打开「设置」。窄屏向左滑动顶部的设置标签行，找到「dsh-sub2api」。
 
 在已有的 profile 上运行 `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0`，可核对这两个包的本地版本。面板与命令显示的版本不一致时，请检查是否连到了另一台设备、另一个 profile，或仍在运行的旧进程。
 
-**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）、`picker`（到账后聊天模型列表可能未更新）、`logout`（旧退出逻辑）、`account`（旧标签页可能混淆换号后的用量）、`timeout`（半截响应会让面板长时间等待）和 `checkout`（换号或断网后需加强付款链接核对）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
+**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）、`picker`（到账后聊天模型列表可能未更新）、`logout`（旧退出逻辑）、`account`（旧标签页可能混淆换号后的用量）、`timeout`（半截响应会让面板长时间等待）、`checkout`（换号或断网后需加强付款链接核对）、`pricing`（到账后价格可能暂缺）和 `group`（未显示实际密钥分组）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
 
 **安装后仍显示旧版？** 部分 DSH 使用的 pnpm 会等待新包发布满 24 小时，期间 `@latest` 可能仍选中上一版。建议保留校验设置，等待期结束后重新升级。可到[最新发布说明](https://github.com/pscly/dsh-sub2api/releases/latest)核对版本与安装包校验值。如果报 `ERR_PNPM_NO_MATCHING_VERSION`，先检查当前镜像是否已收录对应版本。无需卸载插件或重建账号。
 
-如需立即修复旧版问题，请先核对发布说明和校验值。确认版本后可使用 `dsh plugin --profile web add dsh-sub2api@0.16.98 --save-exact`。这会固定版本，后续升级要明确指定新的版本号。重启后再次核对面板。
+如需立即修复旧版问题，请先核对发布说明和校验值。确认版本后可使用 `dsh plugin --profile web add dsh-sub2api@0.16.99 --save-exact`。这会固定版本，后续升级要明确指定新的版本号。重启后再次核对面板。
 
 **从旧版升级时，请检查所有设备和仍在运行的进程。** 0.16.90 已移除可产生扣费的自动模型探测与上下文测量。0.16.93 起，插件默认在本机处理 DSH 自动会话标题，不主动重发断开的对话，也不会在安装时改写默认模型。旧版本已保存的默认模型仍由你在 DSH 中管理。
 
 首次升级时，如果本机没有足够的记录确认旧登录属于当前站点，插件会要求重新登录。请先核对域名，使用已有账号。无需重新注册或充值。
+
+## 为什么同一账号能看到的模型不同
+
+在**密钥与账户 → 密钥分组**查看当前密钥所在的组。`sub2api` 是提供方名称。打开**诊断 → 运行诊断**可核对分组、模型数和合并的别名数。这两项检查不向模型发送消息。
+
+- **找不到某个模型**。先重置搜索和筛选，再同步目录。如果站点拒绝读取目录，请先核对密钥、额度和权限。若目录已同步却仍缺少某个型号，请核对当前分组。充值不会切换分组，无需为找模型反复充值或重建密钥。
+- **升级后沿用旧密钥**。已有登录可能继续用旧组。公共站安装包默认指定 `-用户-`。重新登录会按当前配置复用或创建对应分组的密钥，保留原组的有效密钥。两个分组的型号和倍率可能不同，切换前请先核对。站点可随时调整供应范围。
+- **分组未核实**。如果站点只返回脱敏密钥或列表不完整，插件无法可靠地确定分组。请在站点核对。不要把密钥发给客服。
 
 ## 从登录到第一条对话
 
@@ -109,7 +117,7 @@ dsh plugin --profile web add dsh-sub2api@latest
     billableSessionTitles: false
 ```
 
-- `groupId` 或 `keyGroup` 指定密钥分组。请核对该组的模型和倍率。`autoProvision: false` 关闭自动配置密钥。
+- `groupId` 或 `keyGroup` 指定密钥分组。自建站没有 `-用户-` 时，请填写实际分组，或清除 `groupId` 并将 `keyGroup` 设为 `""`，让插件在允许的分组中选择。指定的组名无法核实时，不会擅自改用另一个组。`autoProvision: false` 关闭自动配置密钥。
 - `controlTimeoutMs` 默认 12000。`requestTimeoutMs` 和 `streamIdleTimeoutMs` 默认 300000。单位均为毫秒。额外重试可能带来额外扣费。
 - 可在面板限制模型可见范围、调整上下文窗口。优先使用站点提供的上限和你的手动设置。[历史容量表](docs/context-windows.md)仅供参考。部分模型支持思考等级，输出用量可能随之变化。
 - `/sub2api status`、`/sub2api balance`、`/sub2api models`、`/sub2api models all`、`/sub2api recharge` 可在支持命令的宿主使用。只读工具为 `sub2api_status` 和 `sub2api_models`。命令不会输出带访问令牌的付款链接。
@@ -123,6 +131,7 @@ dsh plugin --profile web add dsh-sub2api@latest
 
 | 版本 | 变更 |
 |---|---|
+| 0.16.99 | 核对当前密钥分组、登录配置和目录别名，排查同一账号缺少模型的原因 |
 | 0.16.98 | 打开或复制付款链接前核对账号和原单，查单失败时暂停支付入口 |
 | 0.16.97 | 换号后隐藏旧充值信息，刷新失败时保持保护，补齐建单回执不完整的处理 |
 | 0.16.96 | 充值提交中断时核对原单，面板读取响应正文也有超时上限 |

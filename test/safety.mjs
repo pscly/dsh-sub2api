@@ -1075,3 +1075,35 @@ test("sidebar waits for initial DSH sessions even when the public snapshot has n
     else assert.equal(typeof button.props.onClick, "function");
   }
 });
+
+test("identify the active key's billing group by the secret, never by name or list order", async () => {
+  const { boundKeyGroup } = await import("../lib/sub2api/provision.js");
+  const old = { name: "dsh", group_id: 21, key: "fake-secret-A", group: { id: 21, name: "用户-旧" } };
+  const current = { name: "dsh", group_id: 33, key: "fake-secret-B", group: { id: 33, name: "-用户-" } };
+  const find = (key, config, items = [old, current]) => boundKeyGroup({ items, total: items.length }, key, config);
+  const site = { apiBase: "https://sub.svpai.net", keyGroup: "-用户-" };
+  assert.deepEqual(find(current.key, site), { id: 33, name: "-用户-", mismatch: false });
+  assert.deepEqual(find(old.key, site, [current, old]), { id: 21, name: "用户-旧", mismatch: true });
+  assert.equal(find(current.key, { ...site, groupId: 21 }).mismatch, true);
+  assert.equal(find(old.key, { ...site, keyGroup: 21 }).mismatch, false);
+  assert.equal(find(old.key, {}).mismatch, false);
+  assert.equal(find("unknown", site), null);
+  assert.equal(find("masked***", site, [{ ...old, key: "masked***" }]), null);
+  assert.equal(find(old.key, site, [old, old]), null);
+  assert.equal(find(old.key, site, [{ ...old, group_id: null }]), null);
+  assert.equal(find(old.key, site, [{ ...old, group_id: 33 }]), null);
+  assert.equal(boundKeyGroup({ total: 2, items: [old] }, old.key, site), null);
+});
+
+test("a group hint cannot disclose arbitrary tenant labels or infer a missing group name", async () => {
+  const { boundKeyGroup } = await import("../lib/sub2api/provision.js");
+  const entry = { id: 123, key: "fake-secret", group_id: 7, group: { id: 7, name: "sensitive@example.org" } };
+  const site = { apiBase: "https://sub.svpai.net", keyGroup: "-用户-" };
+  const find = (group, config = site) => boundKeyGroup({ items: [{ ...entry, group }] }, entry.key, config);
+  assert.deepEqual(find(entry.group), { id: 7, mismatch: true });
+  assert.deepEqual(find(undefined), { id: 7, mismatch: false });
+  assert.deepEqual(find({ id: 7, name: "-用户-" }, { apiBase: "https://other.invalid" }), { id: 7, mismatch: false });
+  for (const bad of [false, -1, 1.2, "0x10", 0, "", "33", 1e30]) {
+    assert.equal(boundKeyGroup({ items: [{ ...entry, group_id: bad }] }, entry.key, site), null);
+  }
+});

@@ -250,6 +250,40 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   const expectedUserId = firstView.user.id;
   assert.match(firstView.viewId, /^[0-9a-f-]{36}$/);
   assert.equal((await call("/models", undefined, firstView.viewId)).data.viewId, firstView.viewId);
+  const [bound] = sub.keys;
+  const keyCount = sub.keys.length;
+  let groupReads = 0;
+  const isList = (req) => req.method === "GET" && req.url.startsWith("/api/v1/keys?");
+  sub.server.prependListener("request", (req) => { if (isList(req)) groupReads++; });
+  for (const route of ["/status", "/profile", "/models", "/status"]) {
+    assert.equal((await call(route, undefined, firstView.viewId)).status, 200);
+  }
+  assert.equal(groupReads, 0, "polling does not enumerate the account's keys");
+  const group = await call("/key/group", undefined, firstView.viewId);
+  assert.equal(group.status, 200);
+  assert.deepEqual(group.data.group, { id: bound.group_id, mismatch: false });
+  assert.equal(group.data.viewId, firstView.viewId);
+  assert(!JSON.stringify(group).includes(bound.key));
+  const binding = (await call("/diagnose", undefined, firstView.viewId)).data.checks.find(c => c.id === "group");
+  assert(binding.ok && binding.detail.includes(String(bound.group_id)));
+  assert.equal(groupReads, 2, "one explicit group read and one diagnosis");
+  // A masked result is not evidence that the key was deleted or is unassigned.
+  const maskedList = (req, res) => {
+    if (!isList(req)) return;
+    const send = res.end.bind(res);
+    res.end = (chunk) => send(String(chunk).replace(bound.key, "sk-********" + bound.key.slice(-4)));
+  };
+  sub.server.prependListener("request", maskedList);
+  try {
+    assert.equal((await call("/key/group", undefined, firstView.viewId)).data.group, null);
+    const report = await call("/diagnose", undefined, firstView.viewId);
+    const unresolved = report.data.checks.find(c => c.id === "group");
+    assert.match(unresolved.detail, /分组未核实/);
+    assert.equal(unresolved.ok, false);
+    assert.equal(unresolved.tone, "warn");
+  } finally { sub.server.off("request", maskedList); }
+  assert.equal(sub.keys.length, keyCount);
+  assert.equal(orders, 0);
   assert.equal((await call("/status")).data.viewId, firstView.viewId);
   for (const missing of [null, false, " ", "0xFF", []]) {
     sub.users.get(login.email).balance = missing;
@@ -361,14 +395,33 @@ test("two tabs cannot replay orders, switch payer mid-checkout or read a previou
   // A new login discards both the signed lookup and its settlement marker.
   assert.equal((await call("/recharge/pricing", {})).data.pendingOrder.orderNo, orderNo);
   assert.equal((await poll()).data.tone, "done");
-  assert.equal((await call("/auth", { ...login, email: "second@example.org" })).ok, true);
+  // Hold the first account's key list response while the other tab logs in.
+  let pause;
+  const pendingGroup = new Promise((resolve) => {
+    pause = (req, res) => {
+      if (!isList(req)) return;
+      sub.server.off("request", pause);
+      const send = res.end.bind(res);
+      res.end = (...args) => { resolve(() => send(...args)); return res; };
+    };
+    sub.server.prependListener("request", pause);
+  });
+  const priorGroup = call("/key/group", undefined, firstView.viewId);
+  const release = await pendingGroup;
+  try {
+    assert.equal((await call("/auth", { ...login, email: "second@example.org" })).ok, true);
+  } finally { release(); }
+  const stale = await priorGroup;
+  assert.equal(stale.status, 409);
+  assert.equal(stale.code, "account_changed");
+  assert.equal(stale.data, undefined);
   assert.equal((await poll()).code, "order_gone");
   assert.equal((await call("/recharge/pricing", { expectedUserId })).code, "account_changed");
   assert.equal((await call("/redeem", { code: "GIFT", expectedUserId })).code, "account_changed");
   assert.equal((await call("/status")).data.profile.balance, 0);
   const second = (await call("/status")).data;
   assert.notEqual(second.viewId, firstView.viewId);
-  for (const path of ["/usage", "/profile", "/models", "/diagnose"]) {
+  for (const path of ["/usage", "/profile", "/models", "/diagnose", "/key/group"]) {
     const result = await call(path, undefined, firstView.viewId);
     assert.equal(result.status, 409);
     assert.equal(result.code, "account_changed");

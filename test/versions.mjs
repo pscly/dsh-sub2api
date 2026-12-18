@@ -49,7 +49,7 @@ test("the upgrade cutoffs are compared numerically, including versions with a th
   const { run, profile, plugin } = lab(t);
   for (const [name, sub, api] of [["a", "0.16.90", "0.3.25"], ["b", "0.16.93", "0.3.27"],
     ["c", "0.16.94", "0.3.28"], ["d", "0.16.95", "0.3.29"], ["e", "0.16.100", "0.3.30"], ["f", "0.17.0", "0.4.0"],
-    ["g", "0.16.96", "0.3.31"]]) {
+    ["g", "0.16.96", "0.3.31"], ["h", "0.16.97", "0.3.31"]]) {
     profile(name);
     plugin(name, "dsh-sub2api", sub);
     plugin(name, "dsh-apis", api);
@@ -57,9 +57,9 @@ test("the upgrade cutoffs are compared numerically, including versions with a th
   const r = run();
   assert.equal(r.code, 1);
   assert.deepEqual(r.packages.filter(p => p.name === "dsh-sub2api").map(p => p.status),
-    ["titles", "logout", "account", "timeout", "baseline", "baseline", "baseline"]);
+    ["titles", "logout", "account", "timeout", "baseline", "baseline", "checkout", "baseline"]);
   assert.deepEqual(r.packages.filter(p => p.name === "dsh-apis").map(p => p.status),
-    ["titles", "titles", "picker", "account", "timeout", "baseline", "baseline"]);
+    ["titles", "titles", "picker", "account", "timeout", "baseline", "baseline", "baseline"]);
 });
 
 test("an empty home stays empty and yields no assertion about running processes", t => {

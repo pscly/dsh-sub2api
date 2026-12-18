@@ -14,9 +14,11 @@ Use your active profile in place of `web`. Restart that DSH process, open **Sett
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
-**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch) and `timeout` (a partial response can leave the panel waiting). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
+**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch), `timeout` (a partial response can leave the panel waiting) and `checkout` (a stale checkout can remain visible after switching accounts). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
 
 **Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum. If you see `ERR_PNPM_NO_MATCHING_VERSION`, check whether your package mirror lists that version. Keep your plugin and account in place.
+
+For an immediate fix, verify the release and its checksum first. Run `dsh plugin --profile web add dsh-sub2api@0.16.97 --save-exact` to pin this release. Specify a newer version explicitly for future upgrades. Restart the profile and confirm the panel version.
 
 **Check every device and running process.** Automatic availability and context probes were removed in 0.16.90. Starting with 0.16.93 the plugin handles automatic session titles locally by default, disables automatic chat retries and leaves the host's default model unchanged on install. Existing selections remain under your control.
 
@@ -42,6 +44,8 @@ Sign-in, registration, synchronisation and diagnostics do not send inference pro
 The amount paid, the credit deposited and the amount debited are separate. For example, a ¥10 payment might add 20 credits. A request with a base cost of 0.01 and a multiplier of 3 would deduct 0.03 credits. This is an illustration only. Check actual costs in the site's usage records. Do not multiply historical debits by today's group ratio. Usage can include other clients on the same account.
 
 - Some sites block model listings at zero balance. A built-in `deepseek-flash` entry is a placeholder. Refresh the catalogue after credit arrives.
+- **Changed account or site during checkout?** Starting in 0.16.97 the panel hides old payment details on detection. Refresh the panel, verify your site and account, then open the recharge tab when ready. If you already paid, check the order and balance on the original account.
+- Since 0.16.97, switching tabs within the same page keeps the reminder to verify the original order. After a full page reload, check your account on the site before submitting again.
 - Since 0.16.96, a lost checkout response triggers one read-only check. Verify the original order number and amount due. If no order appears, check again or sign in to the same account on the site. Return to the form only after confirming you have not paid.
 - Check an existing order before attempting a new one. Verify the amount and any revised quote.
 - Two tabs on the same signed-in DSH instance can confirm a delivered order for two minutes after the first confirmation. After a restart, account change or longer delay, check the original order on the site.
@@ -102,6 +106,7 @@ The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host'
 
 | Version | Change |
 |---|---|
+| 0.16.97 | Hide stale checkout details until a fresh status is available and check incomplete order confirmations |
 | 0.16.96 | Recover an interrupted checkout and bound the wait for response bodies |
 | 0.16.95 | Confirm the current chat model from settings, review usage clusters and refresh stale tabs after account changes |
 | 0.16.94 | Ask the original site to revoke the current refresh token on sign-out and flag unconfirmed requests |

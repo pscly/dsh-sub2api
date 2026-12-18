@@ -87,3 +87,131 @@ test("panel releases its timer on success, malformed bodies, transport errors an
     assert.equal(t.calls.at(-1).init.signal.aborted, false);
   }
 });
+
+// Interleave the same status and order stores used in the browser. A slow
+// response belonging to a previous login cannot clear the checkout barrier.
+async function checkoutFixture() {
+  const source = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+  const entry = "function getOrderExpiresAtMs(order) {";
+  assert.equal(source.split(entry).length, 2);
+  const replies = [];
+  let hook;
+  const window = { __ModuleLoader__: { load(definition) { hook = definition; } } };
+  const load = new Function("window", "fetch",
+    source.replace(entry, "return { statusStore, rechargeOrderStore, readOrderNumber, memoryViewKey };\n    " + entry));
+  load(window, (url, { method }) => new Promise((resolve, reject) => {
+    assert.equal(url, "/api/sub2api/status");
+    assert.equal(method, "GET");
+    replies.push({ fail: reject, reply: data => resolve(Response.json({ ok: true, data })) });
+  }));
+  const { statusStore: status, rechargeOrderStore: orders, readOrderNumber, memoryViewKey: key } =
+    hook.factory(() => ({ Component: class {} }));
+  const first = { loggedIn: true, user: { id: 17 }, apiBase: "https://one.example.com", viewId: "a" };
+  const second = { ...first, user: { id: 23 }, viewId: "b" };
+  status.accept(first);
+  status.checkoutView = key(first);
+  orders.setScope("account-a");
+  orders.setOrder({ amountYuan: 10.25, orderNo: "sample" });
+  return { status, orders, key, first, second, replies, readOrderNumber };
+}
+
+test("a timed refresh and a failed explicit refresh cannot restore a stale checkout", async () => {
+  const { status, orders, key, first, second, replies } = await checkoutFixture();
+  const generation = orders.generation;
+  const older = status.refresh();
+  status.blockCheckout(key(first), false);
+  assert.equal(orders.order, null);
+  assert.equal(orders.setOrder({ orderNo: "late" }, "account-a", generation), false);
+  status.accept(first);
+  await status.refresh();
+  assert.equal(replies.length, 1);
+  assert.equal(status.state, null);
+  const refreshes = [status.refresh(true), status.refresh(true)];
+  assert.equal(replies.length, 2);
+  replies[0].reply(first);
+  await older;
+  assert.equal(status.state, null);
+  assert.ok(status.inflight);
+  replies[1].fail(new TypeError("offline"));
+  await Promise.all(refreshes);
+  assert.equal(status.state, null);
+  assert.equal(status.changeNotice, "账号已切换");
+  assert.ok(status.error);
+  await status.refresh();
+  assert.equal(replies.length, 2);
+  const fresh = status.refresh(true);
+  replies[2].reply(second);
+  await fresh;
+  assert.equal(status.changeNotice, "");
+  assert.equal(status.error, "");
+  assert.deepEqual(status.state, second);
+  status.blockCheckout(key(first), false);
+  assert.deepEqual(status.state, second);
+});
+
+test("site or user changes during an open checkout require a fresh identity", async () => {
+  const { status, first, second, replies } = await checkoutFixture();
+  const poll = status.refresh();
+  replies[0].reply({ ...second, apiBase: "https://two.example.com" });
+  await poll;
+  assert.equal(status.changeNotice, "站点已切换");
+  assert.equal(status.state, null);
+  for (const data of [null, {}, { loggedIn: true }, { ...first, user: {} }, { ...first, user: { id: " " } }, { ...first, apiBase: " " }]) {
+    const retry = status.refresh(true);
+    replies.at(-1).reply(data);
+    await retry;
+    assert.equal(status.state, null);
+    assert.equal(status.changeNotice, "站点已切换");
+  }
+  const signedOut = status.refresh(true);
+  replies.at(-1).reply({ loggedIn: false });
+  await signedOut;
+  assert.equal(status.changeNotice, "");
+  assert.equal(status.state.loggedIn, false);
+});
+
+test("a slow status cannot overwrite a newer login or revive an old order", async () => {
+  const { status, first, second, replies } = await checkoutFixture();
+  const slow = status.refresh();
+  status.accept(second);
+  replies[0].reply(first);
+  await slow;
+  assert.deepEqual(status.state, second);
+  assert.equal(status.changeNotice, "");
+});
+
+test("an interrupted checkout stays in this account only and late replies cannot reopen it", async () => {
+  const { orders, status, first, key } = await checkoutFixture();
+  const scope = orders.scope;
+  const gen = orders.generation;
+  const attempt = { scope, gen, amountYuan: 10.25, checking: true };
+  assert.equal(orders.setReview(attempt), true);
+  orders.setScope(scope);
+  assert.equal(orders.review, attempt);
+  const current = { ...attempt, checking: false };
+  assert.equal(orders.setReview(current, attempt), true);
+  assert.equal(orders.setReview(null, attempt), false);
+  assert.equal(orders.review, current);
+  status.blockCheckout(key(first), false);
+  assert.equal(orders.review, null);
+  assert.equal(orders.setReview(attempt), false);
+  orders.setScope("account-b");
+  assert.equal(orders.setReview(attempt), false);
+  assert.equal(orders.review, null);
+  orders.setReview({ ...attempt, scope: orders.scope, gen: orders.generation });
+  assert.ok(orders.review);
+  orders.setScope(scope);
+  assert.equal(orders.review, null);
+});
+
+test("an inconsistent checkout path or malformed number is not a confirmed order", async () => {
+  const { readOrderNumber } = await checkoutFixture();
+  const link = "https://pay.example.com/checkout/OR-102_3?expires=9999999999";
+  assert.equal(readOrderNumber({ orderNo: "OR-102_3", checkoutUrl: link }), "OR-102_3");
+  assert.equal(readOrderNumber({ orderNo: 123, url: "/checkout/123/" }), "123");
+  assert.equal(readOrderNumber({ orderNo: "KNOWN" }), "KNOWN");
+  assert.equal(readOrderNumber({ orderNo: "OTHER", checkoutUrl: link }), "");
+  for (const orderNo of [null, "OR 102", " ", "x".repeat(129), -1, {}, false]) {
+    assert.equal(readOrderNumber({ orderNo }), "");
+  }
+});

@@ -253,6 +253,13 @@ function rechargeFixture(state, onRecharge) {
       first = false;
     },
     effects,
+    remount(cleanups) {
+      for (const cleanup of cleanups) cleanup?.();
+      slots.length = effects.length = 0;
+      first = true;
+      this.render();
+      return effects.map((effect) => effect());
+    },
     tile(yuan) { return elements.find((el) => el.props.role === "radio" && el.children[0].children[0] === `¥${yuan}`); },
     field() { return elements.find((el) => el.props.inputMode === "decimal").props; },
     credit() { return elements.find((el) => el.props.className === "s2a-checkout-credit").children[0]; },
@@ -345,10 +352,15 @@ try {
   pass("价格来源标注", "非实时价格会标为估算");
 } catch (error) { fail("价格来源标注", error); }
 
+const savedFetch = globalThis.fetch;
 try {
   const orders = [], opened = [];
+  globalThis.fetch = async () => Response.json({ ok: true, data: { source: "config" } });
   window.open = (...args) => { opened.push(args); return { location: {} }; };
   const tab = rechargeFixture(pricing, (yuan) => { orders.push(yuan); return { url: "/checkout" }; });
+  tab.render();
+  const cleanups = tab.effects.map((effect) => effect());
+  await new Promise((resolve) => setImmediate(resolve));
   tab.render();
   for (const [input, expected] of [["99.999", "—"], ["99.99", "199.98 额度"]]) {
     tab.field().onChange({ target: { value: input } });
@@ -360,11 +372,11 @@ try {
     assert.equal(opened.length, input === "99.999" ? 0 : 1);
   }
   assert.deepEqual(orders, [99.99]);
+  for (const cleanup of cleanups) cleanup?.();
   pass("自定义金额按分校验再下单", "99.999 不下单，99.99 → 199.98");
 } catch (error) { fail("自定义金额边界", error); }
-finally { delete window.open; }
+finally { globalThis.fetch = savedFetch; delete window.open; }
 
-const savedFetch = globalThis.fetch;
 try {
   const tab = rechargeFixture({ rechargeMultiplier: 3, rechargeTiers: [{ minYuan: 75, rate: 0.4 }] });
   tab.render();
@@ -414,7 +426,7 @@ try {
     throw new TypeError("Failed to fetch");
   });
   tab.render();
-  const cleanups = tab.effects.map((effect) => effect());
+  let cleanups = tab.effects.map((effect) => effect());
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   tab.render();
@@ -429,6 +441,11 @@ try {
   assert.equal(windows.length, 1);
   assert.equal(windows[0].url, "about:blank");
   assert.equal(windows[0].closed, true);
+  cleanups = tab.remount(cleanups);
+  await settle();
+  tab.render();
+  assert.equal(calls.length, 2);
+  assert.equal(tab.pay(), undefined);
   const retry = tab.button("重新核对订单").onClick;
   retry();
   retry();
@@ -446,6 +463,49 @@ try {
   for (const cleanup of cleanups) cleanup?.();
   pass("提交和核对都断网时保留金额，手动核对只读原单，连点不重复提交");
 } catch (error) { fail("丢失建单响应", error); }
+finally { globalThis.fetch = savedFetch; delete window.open; }
+
+try {
+  const requests = [], opened = [];
+  let reply;
+  window.open = (url) => {
+    const win = { url, close() { this.closed = true; } };
+    opened.push(win);
+    return win;
+  };
+  globalThis.fetch = async () => Response.json({ ok: true, data: { source: "live", multiplier: 2 } });
+  const tab = rechargeFixture({ ...pricing, user: { id: 98 } }, (yuan) => {
+    requests.push(yuan);
+    return new Promise(resolve => { reply = resolve; });
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  tab.render();
+  let cleanups = tab.effects.map((effect) => effect());
+  await settle();
+  tab.render();
+  tab.field().onChange({ target: { value: "10.25" } });
+  tab.render();
+  const submission = tab.pay().onClick();
+  cleanups = tab.remount(cleanups);
+  tab.render();
+  assert.equal(tab.pay(), undefined);
+  assert.equal(tab.button("确认未支付，返回充值"), undefined);
+  reply({ orderNo: "late", url: "/checkout" });
+  await submission;
+  tab.render();
+  assert.equal(tab.pay(), undefined);
+  assert.ok(tab.button("重新核对订单"));
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].closed, true);
+  assert.deepEqual(requests, [10.25]);
+  tab.button("确认未支付，返回充值").onClick();
+  await settle();
+  tab.render();
+  assert.equal(tab.field().value, "10.25");
+  assert.ok(tab.pay());
+  for (const cleanup of cleanups) cleanup?.();
+  pass("提交中离开标签，回执晚到也不再次跳转或自动恢复下单");
+} catch (error) { fail("切换标签后晚到的建单回执", error); }
 finally { globalThis.fetch = savedFetch; delete window.open; }
 
 console.log("\n[client] 零余额点余额徽章不直接开支付页");

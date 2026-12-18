@@ -1107,3 +1107,155 @@ test("a group hint cannot disclose arbitrary tenant labels or infer a missing gr
     assert.equal(boundKeyGroup({ items: [{ ...entry, group_id: bad }] }, entry.key, site), null);
   }
 });
+
+test("the exact gateway record and a family estimate have different provenance", async () => {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const { knownContextSource } = await import("../lib/sub2api/catalog.js");
+  assert.equal(knownContextSource("glm-5.3"), "measured");
+  assert.equal(knownContextSource("glm-5.3-flash-poxian"), "family");
+  assert.equal(knownContextSource("glm-5.30"), undefined);
+  const catalog = new ModelCatalog({ apiBase: () => "https://sub.svpai.net/v1", contextWindow: () => undefined });
+  for (const id of ["deepseek-flash", "DEEPSEEK-FLASH", "deepseek/deepseek-v4.1-flash", "glm-5.3"]) {
+    assert.deepEqual(catalog.resolveContext({ id }), { contextWindow: 1048576, contextSource: "known" }, id);
+  }
+  for (const id of ["deepseek-flash-poxian", "deepseek-flash-poxian-thinking", "glm-5.3-flash-poxian",
+    "deepseek/deepseek-flash-poxian", "deepseek-flash-202612", "other/deepseek-flash"]) {
+    assert.deepEqual(catalog.resolveContext({ id }), { contextWindow: 1048576, contextSource: "registry" }, id);
+  }
+  for (const id of ["not-deepseek-v4.1-flash", "deepseek-flashback", "deepseek-flash2", "glm-5.30",
+    "deepseek-v4.1-flashcard", "owner/our-deepseek-flash", "empty", "constructor", "__proto__"]) {
+    assert.equal(catalog.resolveContext({ id }).contextSource, "default", id);
+  }
+});
+
+test("upstream, configuration, manual and legacy context records precede family estimates without any model call", async () => {
+  const { ModelCatalog } = await import("../lib/sub2api/catalog.js");
+  const id = "deepseek-flash-poxian";
+  let calls = 0;
+  const api = new Proxy({}, { get() { calls++; throw new Error("capacity is a local lookup"); } });
+  const resolve = (options, contextWindow) => new ModelCatalog({
+    api, apiBase: () => "https://sub.svpai.net", contextWindow: () => undefined, ...options,
+  }).resolveContext({ id, contextWindow });
+  const historical = { contextOverride: () => 65536, measuredContext: () => true };
+  assert.deepEqual(resolve(historical), { contextWindow: 65536, contextSource: "measured" });
+  assert.deepEqual(resolve(historical, 32768), { contextWindow: 32768, contextSource: "upstream" });
+  assert.deepEqual(resolve({ contextOverride: () => 8192 }, 32768), { contextWindow: 8192, contextSource: "panel" });
+  assert.deepEqual(resolve({ contextWindow: () => 16384, ...historical }, 32768),
+    { contextWindow: 16384, contextSource: "config" });
+  assert.equal(calls, 0);
+});
+
+test("named group adoption recovers only the configured group, regardless of listing order", async () => {
+  const old = { id: 1, key: "sk-previous", name: "dsh", group_id: 21 };
+  const next = { id: 2, key: "sk-current", name: "dsh", group_id: 33 };
+  const visible = [{ id: 21, name: "previous" }, { id: 33, name: "current" }];
+  for (const [keys, groups, expected] of [
+    [[old, next], visible, next.key],
+    [[next, old], visible, next.key],
+    [[old], visible, undefined],
+    [[old, next], [], undefined],
+    [[old, next], [...visible, { id: 35, name: "current" }], undefined],
+    [[old, next], [{ id: 33, name: "current", status: "disabled" }], undefined],
+    [[old, next], null, undefined],
+  ]) {
+    const { store, account, setKeys } = fixture(credentials());
+    store.deps.groupName = () => "current";
+    store.deps.api.groups = async () => { if (!groups) throw new Error("offline"); return groups; };
+    setKeys(keys);
+    await store.write(account);
+    assert.equal(await store.apiKey(), expected);
+  }
+});
+
+test("named credential recovery leaves a working user key in place", async () => {
+  const { store, account } = fixture(credentials());
+  store.deps.groupName = () => "new";
+  let reads = 0;
+  store.deps.api.groups = async () => { reads++; return [{ id: 33, name: "new" }]; };
+  await store.write(account);
+  await store.setApiKey("sk-previous");
+  assert.equal(await store.apiKey(), "sk-previous");
+  assert.equal(reads, 0);
+});
+
+test("a slow adoption cannot overwrite an explicit key replacement on the same account", async () => {
+  const { store, account, setKeys } = fixture(credentials());
+  await store.write(account);
+  let finish;
+  setKeys(new Promise(resolve => { finish = resolve; }));
+  const pending = store.apiKey();
+  await new Promise(resolve => setImmediate(resolve));
+  await store.setApiKey("sk-selected");
+  finish([{ name: "dsh", key: "sk-stale", group_id: 21 }]);
+  assert.notEqual(await pending, "sk-stale");
+  assert.equal(await store.apiKey(), "sk-selected");
+});
+
+test("wrong target returned during provisioning cannot replace or delete a prior credential", async () => {
+  for (const previous of [null, 21, undefined]) {
+    let mutations = 0;
+    const forbidden = async () => { mutations++; };
+    const result = await provisionAccount({
+      api: {
+        profile: async () => ({}), groups: async () => [{ id: 33, name: "new" }],
+        listKeys: async () => ({ items: previous === undefined ? [] : [{ id: 1, name: "dsh", key: "sk-old", group_id: previous }] }),
+        createKey: async () => ({ id: 2, key: "sk-not-requested", group_id: 12 }),
+        deleteKey: forbidden,
+      },
+      saveApiKey: forbidden, managedKeyId: () => 1, recordManagedKey: forbidden, refreshCatalog: forbidden,
+      accessToken: "test", keyName: "dsh", keyGroup: "new",
+    });
+    assert.equal(result.ready, false);
+    assert.equal(mutations, 0);
+  }
+});
+
+test("named group default for a direct public install matches the bundle without overriding opt-outs", () => {
+  for (const apiBase of [undefined, "https://sub.svpai.net", "https://sub.svpai.net/"]) {
+    assert.equal(resolveConfig({ apiBase }).keyGroup, "-用户-");
+    assert.equal(resolveConfig({ apiBase, keyGroup: "other" }).keyGroup, "other");
+    assert.equal(resolveConfig({ apiBase, keyGroup: 21 }).keyGroup, 21);
+    assert.equal(resolveConfig({ apiBase, keyGroup: "" }).keyGroup, undefined);
+    assert.equal(resolveConfig({ apiBase, keyGroup: { get: () => "" } }).keyGroup, undefined);
+    assert.equal(resolveConfig({ apiBase, groupId: 21 }).groupId, 21);
+  }
+  for (const apiBase of ["https://sub.svpai.net/other", "https://other.example.org", "https://sub.svpai.net.example.org"]) {
+    assert.equal(resolveConfig({ apiBase }).keyGroup, undefined);
+  }
+});
+
+test("named group provisioning refuses to duplicate a masked target alongside a readable older key", async () => {
+  for (const hidden of [
+    { group_id: 33, key: "sk-****" }, { group_id: 33, key: "sk-old", status: "disabled" },
+    { group_id: 33, key: "sk-contradiction", group: { id: 21 } },
+  ]) {
+    let mutations = 0;
+    const forbidden = async () => { mutations++; };
+    const result = await provisionAccount({
+      api: {
+        profile: async () => ({}), groups: async () => [{ id: 33, name: "target" }],
+        listKeys: async () => ({ items: [
+          { id: 1, name: "dsh", key: "sk-previous", group_id: 21 },
+          { id: 2, name: "dsh", ...hidden },
+        ] }),
+        createKey: forbidden, deleteKey: forbidden,
+      },
+      saveApiKey: forbidden, recordManagedKey: forbidden, refreshCatalog: forbidden,
+      accessToken: "test", keyName: "dsh", keyGroup: "target",
+    });
+    assert.equal(mutations, 0);
+    assert.equal(result.ready, false);
+  }
+});
+
+test("key replacement during preparation prevents starting a call with the superseded credential", async () => {
+  const account = { epoch: 4, keyRevision: 0, requireApiKey: async () => { account.keyRevision++; return "fixture"; } };
+  const adapter = new Adapter({ session: () => account });
+  let sent = 0;
+  adapter.service = {
+    routes: () => [{ models: [{ id: "old" }] }],
+    async *stream() { sent++; yield { type: "finish", reason: { kind: "stop" } }; },
+  };
+  await assert.rejects(adapter.stream({ model: "old", messages: [] }).next(), { code: "account_changed" });
+  assert.equal(sent, 0);
+});

@@ -2228,6 +2228,8 @@ try {
   const models = [
     { id: "measured-model", name: "measured-model", contextWindow: 950272, contextSource: "known" },
     { id: "estimate-model", name: "estimate-model", contextWindow: 1000000, contextSource: "registry" },
+    { id: "past-model", name: "past-model", contextWindow: 65536, contextSource: "measured" },
+    { id: "site-model", name: "site-model", contextWindow: 32768, contextSource: "upstream" },
   ];
   const tools = buildTools({
     catalog: { load: async () => {}, visible: () => models, models, listModels: () => models, lastError: undefined },
@@ -2238,8 +2240,11 @@ try {
   const tool = list.find((entry) => entry.name === "sub2api_models");
   const out = await tool.execute({ limit: 10 });
 
-  assert.match(out.message, /measured-model.*实测/, out.message);
+  assert.match(out.message, /measured-model.*内置记录/, out.message);
   assert.match(out.message, /estimate-model.*参考/, out.message);
+  assert.match(out.message, /past-model.*历史记录/, out.message);
+  assert.match(out.message, /site-model.*上游/, out.message);
+  assert.doesNotMatch(out.message, /实测/);
   // The structured half is what a programmatic consumer reads, so it carries the
   // source too rather than leaving the number to be trusted blindly.
   assert.equal(out.models[0].contextSource, "known");
@@ -2272,12 +2277,12 @@ try {
   });
   const out = await cmd.handler({ rawInput: "models" });
   const text = String(out.text);
-  assert.match(text, /measured-model.*（实测）/, text);
+  assert.match(text, /measured-model.*（内置记录）/, text);
   assert.match(text, /estimate-model.*（参考）/, text);
   assert.match(text, /configured-model.*（设置）/, text);
   assert.match(text, /unknown-model.*（默认）/, text);
 
-  pass("容量来源可辨", "实测/参考/设置/默认 四种都标出来");
+  pass("容量来源可辨", "内置记录、参考、设置、默认均可区分");
 } catch (error) { fail("容量来源", error); }
 
 console.log("\n[AH] 文档里的报错对照表要覆盖代码实际翻译的每一条");
@@ -2518,6 +2523,8 @@ try {
     { id: "measured-model", name: "measured-model", contextWindow: 950272, contextSource: "known" },
     { id: "probed-model", name: "probed-model", contextWindow: 200000, contextSource: "measured", vision: true },
     { id: "estimate-model", name: "estimate-model", contextWindow: 1000000, contextSource: "registry" },
+    { id: "past-model", name: "past-model", contextWindow: 65536, contextSource: "measured" },
+    { id: "site-model", name: "site-model", contextWindow: 32768, contextSource: "upstream" },
     { id: "upstream-model", name: "upstream-model", contextWindow: 64000, contextSource: "upstream" },
   ];
   const catalog = {

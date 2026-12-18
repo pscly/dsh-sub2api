@@ -230,6 +230,7 @@ export function startFakeSub2Api(hooks = {}) {
           // The live gateway declares nothing; this one exercises the measured
           // table the same way, since upstream wins when it does declare.
           { id: "deepseek-v4.1-flash", object: "model", owned_by: "deepseek" },
+          ...(hooks.listAlias ? [{ id: "deepseek/deepseek-v4.1-flash", object: "model", owned_by: "deepseek" }] : []),
           { id: "gpt-5.6-vision", object: "model", owned_by: "openai", capabilities: { vision: true } },
         ],
       });

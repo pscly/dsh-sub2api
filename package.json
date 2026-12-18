@@ -1,6 +1,6 @@
 {
   "name": "dsh-sub2api",
-  "version": "0.16.99",
+  "version": "0.16.100",
   "description": "Sub2API 中转站 for DeepSeek Harness (DSH) · 接入 SVP AI 或自建 Sub2API，登录、模型同步、余额、分组实扣与充值。同步目录、诊断不发起推理。",
   "type": "module",
   "license": "GPL-3.0-only",

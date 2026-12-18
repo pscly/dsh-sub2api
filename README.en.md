@@ -10,28 +10,34 @@ Connect [sub2api](https://github.com/Wei-Shaw/sub2api) to DeepSeek Harness. Chec
 dsh plugin --profile web add dsh-sub2api@latest
 ```
 
-Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. This guide covers 0.16.99.
+Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. This guide covers 0.16.100.
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
 If the DSH welcome prompt appears, close it and open Settings from the bottom menu or avatar in the sidebar. On a narrow screen, swipe left across the settings tabs to reach dsh-sub2api.
 
-**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch), `timeout` (a partial response can leave the panel waiting), `checkout` (payment links may remain usable after a connection loss or account change), `pricing` (missing quotes after top-up) and `group` (the active key group is unclear). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
+**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch), `timeout` (a partial response can leave the panel waiting), `checkout` (payment links may remain usable after a connection loss or account change), `pricing` (missing quotes after top-up), `group` (the active key group is unclear) and `context` (a family estimate may look measured). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
 
 **Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum. If you see `ERR_PNPM_NO_MATCHING_VERSION`, check whether your package mirror lists that version. Keep your plugin and account in place.
 
-For an immediate fix, verify the release and its checksum first. Run `dsh plugin --profile web add dsh-sub2api@0.16.99 --save-exact` to pin this release. Specify a newer version explicitly for future upgrades. Restart the profile and confirm the panel version.
+For an immediate fix, verify the release and its checksum first. Run `dsh plugin --profile web add dsh-sub2api@0.16.100 --save-exact` to pin this release. Specify a newer version explicitly for future upgrades. Restart the profile and confirm the panel version.
 
 **Check every device and running process.** Automatic availability and context probes were removed in 0.16.90. Starting with 0.16.93 the plugin handles automatic session titles locally by default, disables automatic chat retries and leaves the host's default model unchanged on install. Existing selections remain under your control.
 
 An upgrade can require a fresh sign-in if local records cannot confirm which site owns the old session. Check the domain and use your existing account. You do not need to register or pay again.
+
+## Does viewing a context window use credit?
+
+Opening the model list does not call a model. **Built-in (内置)** refers to a historical record for the same model and site. **History (历史)** comes from old local measurements. **Reference (参考)** covers estimates from related models, other sites or public registries. For example, `deepseek-flash-poxian` can inherit a family estimate. Confirm current limits with your provider.
 
 ## Missing a model on the same account?
 
 Check the active key group under **Keys and account (密钥与账户)**. `sub2api` is the provider name. Run **Diagnostics (诊断)** to compare the group with your sign-in configuration and check how many aliases were merged. Neither check sends a model request.
 
 - Reset filters and sync the catalog. If the site refuses access, verify your key, credit and permissions. If sync succeeds and a model is still missing, check the group. A top-up will not change groups. Keep your working key while you investigate.
-- Upgrades can preserve an active session with an older key. The public bundle requests `-用户-` by default. Signing in again can select or create a key in the configured group while retaining the working key from the old group. Check rates and model availability before switching.
+- Upgrades can preserve an active session with an older key. The bundle and direct public installs request `-用户-` by default. Signing in again can select or create a key in the configured group while retaining the working key from the old group. Check rates and model availability before switching.
+- For `poxian` on the public gateway, compare the active group with `-用户-`. Sync the catalog, clear filters and check which models are visible. Verify any existing conversations and default models before changing groups. Avoid rotating keys to test access.
+- The picker groups related names. Conversations using `deepseek/deepseek-v4.1-flash` retain that exact ID. Switching to `deepseek-v4.1-flash` can change the cost. Compare the complete model ID in the usage record, even if the group multipliers match.
 - Masked keys and partial lists can prevent verification. Check the group on the site. Keep key values private.
 
 ## First conversation
@@ -117,6 +123,7 @@ The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host'
 
 | Version | Change |
 |---|---|
+| 0.16.100 | Preserve valid keys across group changes, clear stale catalogs and clarify alias pricing and capacity sources |
 | 0.16.99 | Check the active key group, sign-in preferences and merged aliases |
 | 0.16.98 | Verify the account and order before opening or copying a payment link |
 | 0.16.97 | Hide stale checkout details until a fresh status is available and check incomplete order confirmations |

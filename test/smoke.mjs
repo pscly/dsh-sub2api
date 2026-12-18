@@ -364,6 +364,38 @@ try {
   fail("适配器", error);
 }
 
+// A single picker row is not permission to rewrite a conversation's billing ID.
+console.log("\n[7.3] 旧会话别名与发送型号");
+try {
+  const { adapter } = host.registered.adapters[0];
+  const bare = "deepseek-v4.1-flash";
+  const alias = `deepseek/${bare}`;
+  chatHooks.listAlias = true;
+  const received = [];
+  const previous = chatHooks.onChatBody;
+  try {
+    chatHooks.onChatBody = body => received.push(body.model);
+    const snapshot = await json(harness.base, "/api/sub2api/models/refresh", {});
+    assert.deepEqual(snapshot.models.models.find(m => m.id === bare)?.aliases, [alias]);
+    assert.equal((await adapter.listModels("sub2api")).length, 4);
+    assert.deepEqual(received, []);
+    for (const model of [alias, bare]) {
+      for await (const _ of adapter.stream({
+        provider: "sub2api", model,
+        messages: [{ role: "user", content: [{ type: "text", text: "local" }] }],
+      })) { /* read the whole local stream */ }
+    }
+    assert.deepEqual(received, [alias, bare]);
+  } finally {
+    chatHooks.listAlias = false;
+    chatHooks.onChatBody = previous;
+    await json(harness.base, "/api/sub2api/models/refresh", {});
+  }
+  pass("目录合并别名，两个请求仍使用各自的完整型号");
+} catch (error) {
+  fail("旧会话型号", error);
+}
+
 console.log("\n[7.5] 思考等级");
 try {
   const { adapter } = host.registered.adapters[0];

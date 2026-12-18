@@ -57,7 +57,7 @@ test("the upgrade cutoffs are compared numerically, including versions with a th
   const r = run();
   assert.equal(r.code, 1);
   assert.deepEqual(r.packages.filter(p => p.name === "dsh-sub2api").map(p => p.status),
-    ["titles", "logout", "account", "timeout", "baseline", "baseline", "checkout", "checkout", "group", "baseline"]);
+    ["titles", "logout", "account", "timeout", "baseline", "baseline", "checkout", "checkout", "group", "context"]);
   assert.deepEqual(r.packages.filter(p => p.name === "dsh-apis").map(p => p.status),
     ["titles", "titles", "picker", "account", "timeout", "baseline", "pricing", "pricing", "pricing", "baseline"]);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { apply } from "../lib/index.js";
@@ -534,5 +534,98 @@ test("only explicit cashier refusals skip the lost-response reconciliation path"
       return true;
     });
     assert.deepEqual(requests, ["GET", "POST"]);
+  }
+});
+
+// A profile can move to a different group without changing users. The old
+// credential may still be in use on a second device.
+async function pairedKeys(t) {
+  const dir = await mkdtemp(join(tmpdir(), "sub-key-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sub = startFakeSub2Api();
+  const apiBase = await sub.listen();
+  t.after(() => sub.close());
+  const host = createFakeHost();
+  host.services.set("credentials", createFakeCredentials());
+  t.after(() => disposeFakeHosts());
+  const cache = join(dir, "models.json");
+  apply(host.ctx, { apiBase, modelsCachePath: cache,
+    panelPath: join(dir, "panel.json"), selectionPath: join(dir, "selection.json") });
+  const harness = await startRouteHarness(host.registered.routes);
+  t.after(() => harness.close());
+  const call = async (path, body, view) => {
+    const headers = { "Content-Type": "application/json" };
+    if (view) headers["X-DSH-Account-View"] = view;
+    const response = await fetch(harness.base + "/api/sub2api" + path, body == null ? { headers }
+      : { method: "POST", headers, body: JSON.stringify(body) });
+    return { status: response.status, ...(await response.json()) };
+  };
+  const login = { email: "group@example.org", password: "mock-only", allowRegister: true };
+  assert.equal((await call("/auth", login)).ok, true);
+  const user = sub.users.get(login.email);
+  user.balance = 1;
+  const before = (await call("/status")).data;
+  assert(before.models.models.some(m => !m.builtin));
+  const first = sub.keys[0];
+  const target = first.group_id === 1 ? 2 : 1;
+  return { sub, call, cache, before, user, first, target };
+}
+
+test("forced rotation across groups must leave the previous key intact", async (t) => {
+  const { sub, call, first, target, before } = await pairedKeys(t);
+  const moved = await call("/key", { groupId: target, force: true, expectedViewId: before.viewId });
+  assert.equal(moved.data.groupId, target);
+  assert.equal(moved.data.reused, false);
+  assert(sub.keys.includes(first));
+  assert.equal(sub.keys.length, 2);
+  assert.equal((await call("/key/group")).data.group.id, target);
+  const again = await call("/key", { groupId: target });
+  assert(again.data.reused);
+  assert.equal(sub.keys.length, 2);
+});
+
+test("a group switch with a rejected catalog cannot retain the old list on disk or in the picker", async (t) => {
+  const { sub, call, cache, first, target, user } = await pairedKeys(t);
+  user.balance = 0;
+  const moved = await call("/key", { groupId: target });
+  assert.equal(moved.data.groupId, target);
+  assert.equal(moved.data.models, 0);
+  assert(sub.keys.includes(first));
+  assert.equal(moved.data.state.models.models.filter(m => !m.builtin).length, 0);
+  await assert.rejects(readFile(cache), { code: "ENOENT" });
+  user.balance = 1;
+  assert((await call("/status")).data.models.models.some(m => !m.builtin));
+  user.balance = 0;
+  const restored = await call("/key", { groupId: first.group_id });
+  assert.equal(restored.data.reused, true);
+  assert.equal(restored.data.state.models.models.filter(m => !m.builtin).length, 0);
+  assert.equal(sub.keys.length, 2);
+});
+
+test("a stale group view cannot reveal, change or rebuild the current key", async (t) => {
+  const { sub, call, target, before } = await pairedKeys(t);
+  const moved = await call("/key", { groupId: target, expectedViewId: before.viewId });
+  const current = moved.data.state.viewId;
+  assert.notEqual(current, before.viewId);
+  assert.equal((await call("/key/group", null, before.viewId)).status, 409);
+  for (const path of ["/key/reveal", "/key", "/models/default", "/models/visible", "/models/context", "/models/refresh"]) {
+    for (const [body, header] of [[{ expectedViewId: before.viewId }], [{}, before.viewId]]) {
+      const result = await call(path, { ...body, force: true }, header);
+      assert.equal(result.status, 409);
+      assert.equal(result.code, "account_changed");
+      assert(!JSON.stringify(result).includes("sk-fake-"));
+    }
+  }
+  assert.equal(sub.keys.length, 2);
+  assert.equal((await call("/key/group", null, current)).data.group.id, target);
+});
+
+test("bad group requests cannot provision a key or change the active group", async (t) => {
+  const { call, sub, first } = await pairedKeys(t);
+  for (const groupId of [0, -1, 0.5, "2", null, true, {}, 3_000_000_000_000_000_000]) {
+    const result = await call("/key", { groupId, force: true });
+    assert.equal(result.code, "group_unavailable");
+    assert.equal(sub.keys.length, 1);
+    assert(sub.keys.includes(first));
   }
 });

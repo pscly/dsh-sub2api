@@ -10,17 +10,25 @@
 dsh plugin --profile web add dsh-sub2api@latest
 ```
 
-把 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，进入 **设置 → dsh-sub2api** 核对版本。这份说明以 0.16.101 为准。
+把 `web` 换成日常使用的 profile。安装或升级后，**重启这个 profile 的 DSH 进程**，进入 **设置 → dsh-sub2api** 核对版本。本次版本为 0.16.102。
+
+**升级后请重新加载所有打开的 DSH 页面。** 旧页面缺少本次登录标识，提交操作时可能会被拒绝。若看到「刷新面板」，先确认当前账号。付款、兑换或重建密钥时断线，请先在原账号核对结果，避免重复提交。
+
+**选模型后怎么看是否生效？** 输入框显示当前对话的型号。DSH 可能稍后才保存新会话默认值，已打开的面板会跟随宿主更新。选择模型不会发送试用消息。发送前请核对输入框中的型号与站点价格。
 
 第一次使用时，如果 DSH 弹出「开始使用」，可以先点右上角的 ×。在侧栏最底部的「… 更多」或头像里打开「设置」。窄屏向左滑动顶部的设置标签行，找到「dsh-sub2api」。
 
+**准备换号时**，先等工具和回复结束。支持按轮次识别请求的 DSH 宿主在同一轮中切换登录、密钥或站点后，插件会停止自动续答。已经发出的请求仍可能计费。请刷新其他标签页，确认当前账号后新建对话，避免把旧消息带到新账号。多人使用时请分开使用不同的 DSH profile。
+
+焦点在面板标签上时，用左右方向键切换分区，用 Home 和 End 跳到首尾。关闭公告时，浏览器只记住最近一次关闭对应的站点、账号编号和公告编号的摘要。缺少编号、无法使用安全摘要或禁用存储时，仅在当前面板隐藏。
+
 在已有的 profile 上运行 `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0`，可核对这两个包的本地版本。面板与命令显示的版本不一致时，请检查是否连到了另一台设备、另一个 profile，或仍在运行的旧进程。
 
-**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）、`picker`（到账后聊天模型列表可能未更新）、`logout`（旧退出逻辑）、`account`（旧标签页可能混淆换号后的用量）、`timeout`（半截响应会让面板长时间等待）、`checkout`（换号或断网后需加强付款链接核对）、`pricing`（到账后价格可能暂缺）、`group`（未显示实际密钥分组）、`context`（可能把同系列参考容量标为实测）和 `reassigned`（后台改组后可能残留旧目录和倍率）。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
+**一台设备有多个 profile？** 可以先查看[离线版本检查脚本](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs)，保存原始文件后用 Node 22 以上版本运行 `node check-dsh-versions.mjs`。它只读 `DSH_HOME/profiles`（默认 `~/.dsh/profiles`）里的安装清单，不加载插件、不联网。加 `--show-names` 才显示 profile 名。先检查 `legacy`（移除探测前），再看 `titles`（旧标题策略）、`picker`（到账后聊天模型列表可能未更新）、`logout`（旧退出逻辑）、`account`（旧标签页可能混淆换号后的用量）、`timeout`（半截响应会让面板长时间等待）、`checkout`（换号或断网后需加强付款链接核对）、`pricing`（到账后价格可能暂缺）、`group`（未显示实际密钥分组）、`context`（可能把同系列参考容量标为实测）和 `reassigned`（后台改组后可能残留旧目录和倍率）。`view` 表示旧页面在重新登录后可能继续显示上一个账号的内容。`baseline` 只表示磁盘版本达到本次基线，`other`、`unverified`、`incomplete` 需手动核对。每台设备都要分别检查并重启 DSH。
 
 **安装后仍显示旧版？** 部分 DSH 使用的 pnpm 会等待新包发布满 24 小时，期间 `@latest` 可能仍选中上一版。建议保留校验设置，等待期结束后重新升级。可到[最新发布说明](https://github.com/pscly/dsh-sub2api/releases/latest)核对版本与安装包校验值。如果报 `ERR_PNPM_NO_MATCHING_VERSION`，先检查当前镜像是否已收录对应版本。无需卸载插件或重建账号。
 
-如需立即修复旧版问题，请先核对发布说明和校验值。确认版本后可使用 `dsh plugin --profile web add dsh-sub2api@0.16.101 --save-exact`。这会固定版本，后续升级要明确指定新的版本号。重启后再次核对面板。
+如需立即修复旧版问题，请先核对发布说明和校验值。确认版本后可使用 `dsh plugin --profile web add dsh-sub2api@0.16.102 --save-exact`。这会固定版本，后续升级要明确指定新的版本号。重启后再次核对面板。
 
 **从旧版升级时，请检查所有设备和仍在运行的进程。** 0.16.90 已移除可产生扣费的自动模型探测与上下文测量。0.16.93 起，插件默认在本机处理 DSH 自动会话标题，不主动重发断开的对话，也不会在安装时改写默认模型。旧版本已保存的默认模型仍由你在 DSH 中管理。
 
@@ -139,6 +147,7 @@ dsh plugin --profile web add dsh-sub2api@latest
 
 | 版本 | 变更 |
 |---|---|
+| 0.16.102 | 跟随输入框和默认模型变化，换号后收起旧面板，修正 DSH 依赖冲突 |
 | 0.16.101 | 识别后台保留原密钥的改组，重查目录和倍率，拦截旧页选型与迟到的诊断 |
 | 0.16.100 | 跨组保留原组密钥，清理旧目录，提示别名价格差异，区分容量来源 |
 | 0.16.99 | 核对当前密钥分组、登录配置和目录别名，排查同一账号缺少模型的原因 |
@@ -161,4 +170,8 @@ dsh plugin --profile web add dsh-sub2api@latest
 | 0.16.29 | 区分兑换码错误、过期和已用 |
 </details>
 
-[安全与隐私](docs/security.md) · [自建站注册额度](docs/signup-credit.md) · [宿主兼容](docs/host-constraints.md) · [开发与离线测试](DEVELOPMENT.md) · [GPL-3.0-only](LICENSE)
+[安全与隐私](docs/security.md) · [自建站注册额度](docs/signup-credit.md) · [宿主兼容](docs/host-constraints.md) · [GPL-3.0-only](LICENSE)
+
+## 开发与离线测试
+
+开发指南 `DEVELOPMENT.md` 和测试套件在源码仓库中。备好依赖并链接本地宿主后，使用独立的 `HOME` 和 `DSH_HOME` 运行 `npm test` 和 `npm run check:pack`。完整的 `npm run check:all` 还会访问外部链接。

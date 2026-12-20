@@ -39,6 +39,9 @@ for (const name of await readdir(new URL("docs", docsDir)).catch(() => [])) {
 const urls = [...new Set(texts.flatMap(collect))].sort();
 const skipped = [];
 const dead = [];
+// Useful for isolated release verification. The separate pack check also
+// verifies local README links against the actual contents of the archive.
+const offline = process.env.DSH_CHECK_LINKS_OFFLINE === "1";
 
 // Only a transport failure can trigger a second transport. HTTP errors remain failures.
 const run = promisify(execFile);
@@ -72,6 +75,14 @@ for (const url of urls) {
     skipped.push([url, "示例地址"]);
     continue;
   }
+  if (!host) {
+    dead.push([url, "地址格式错误"]);
+    continue;
+  }
+  if (offline) {
+    skipped.push([url, "离线模式仅核对格式"]);
+    continue;
+  }
   if (CHALLENGED.has(host)) {
     skipped.push([url, "对本机出口有反爬挑战"]);
     continue;
@@ -100,4 +111,5 @@ if (dead.length > 0) {
   for (const [url, status] of dead) console.error(`  ${status}  ${url}`);
   process.exit(1);
 }
-console.log(`\n${urls.length} 个链接，全部可达（跳过 ${skipped.length} 个）`);
+if (offline) console.log("已离线检查外链格式，未测试公网可达性。");
+else console.log("可达 " + (urls.length - skipped.length) + " 个，跳过 " + skipped.length + " 个。");

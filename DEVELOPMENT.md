@@ -61,8 +61,8 @@ dsh plugin --profile <你的profile> add $PWD
 | 文件 | 项数 | 覆盖 |
 |---|---|---|
 | `test/smoke.mjs` | 22 | 登录、目录、原始型号、对话、兑换和模拟收银台 |
-| `test/edges.mjs` | 106 | 宿主兼容、凭据、账户、错误翻译和文档 |
-| `test/client-load.mjs` | 19 | 客户端加载、渲染和交互 |
+| `test/edges.mjs` | 107 | 宿主兼容、凭据、账户、错误翻译和文档 |
+| `test/client-load.mjs` | 21 | 客户端加载、渲染、键盘焦点和公告存储 |
 
 - `test/safety.mjs` 覆盖本地标题、零重试、并发切换、身份准入与计费字段。
 - `test/client-deadline.mjs` 对响应头和响应体分别模拟等待超时，检查计时器清理、换号后旧响应隔离、刷新失败和待核对充值信息的生命周期。
@@ -79,3 +79,11 @@ dsh plugin --profile <你的profile> add $PWD
 [历史测试摘要](test/reports)仅用于追查旧版本行为。公开报告不保留测试账号、管理地址、上游映射和备份位置。当前回归以 `npm test` 为准，`test/safety.mjs` 与 `test/checkout.mjs` 覆盖计费、密钥和订单边界。
 
 [本地组件预览](scripts/screenshots/README.md)使用样例数据生成，不登录站点。发布前需要用实际安装了候选包的 DSH 另行验收交互。
+
+## 依赖与发布检查
+
+请先在干净的源码副本执行 `npm ci`，再用 `DSH_PACKAGES` 指向同一套 DSH 的 `@deepseek-ai` 目录。`node scripts/link-host.mjs` 会核对模块名称与版本。遇到缺失的必需模块、混装版本或已有的实体目录时会停止。检查脚本的 semver 只用于开发。不要在日常 profile 中运行开发脚本。
+
+DSH 通过宿主加载器提供共享模块。直接在独立 profile 里运行 `pnpm peers check` 可能报告缺少这些模块。请在包含真实宿主的环境核对版本和插件加载结果，避免在 profile 里单独补装第二份运行时。对话协议组件另有[可复现构建步骤](docs/TRANSPORT.md)，提交前运行 `npm run check:transport`。
+
+隔离回归使用 `DSH_CHECK_LINKS_OFFLINE=1 npm run check:all`。该模式检查外链格式和包内文件，明确跳过公网可达性。默认的 `npm run check:all` 会访问公开链接。

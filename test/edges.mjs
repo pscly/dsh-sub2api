@@ -2113,11 +2113,25 @@ try {
     }
   }
 
+  // Only the generated protocol has bare `tools` locals for the request
+  // array and stream accumulator. A qualified host call must still be checked.
+  function localToolCollection(text, offset, method) {
+    if (text[offset - 1] === ".") return false;
+    const scope = text.slice(text.lastIndexOf("\n}", offset) + 1, offset);
+    if (method === "map") return scope.includes("const tools = options.tools ?? [];");
+    return (method === "get" || method === "set")
+      && /const tools = (?:\/\* @__PURE__ \*\/ )?new Map\(\);/.test(scope);
+  }
+  const sample = "function f() { const tools = new Map(); tools.get(x); ctx.tools.get(y); tools.unknown();\n}\ntools.get(z)";
+  assert.deepEqual([...sample.matchAll(/\btools\.(\w+)\(/g)].map(m =>
+    localToolCollection(sample, m.index, m[1])), [true, false, false, false]);
   const offenders = [];
   for (const file of files) {
     const text = await readFile(file, "utf8");
     for (const [service, allowed] of Object.entries(surface)) {
       const calls = [...text.matchAll(new RegExp(`\\b${service}\\.([a-zA-Z]+)\\(`, "g"))]
+        .filter(m => !(service === "tools" && file.pathname.endsWith("/openai-transport.js")
+          && localToolCollection(text, m.index, m[1])))
         .map((match) => match[1]);
       for (const method of calls) {
         if (!allowed.includes(method)) offenders.push(`${service}.${method} → ${file.pathname.split("/").pop()}`);
@@ -3150,6 +3164,15 @@ try {
   assert.match(client, /去站点注册/, "开启网页验证时应提供站点注册入口");
   pass("登录被拒措辞", "一条提示说清两种可能，不再自相矛盾");
 } catch (error) { fail("登录被拒措辞", error); }
+
+console.log("\n[CN2] 模型目录文案必须明确只读");
+try {
+  const { readFile: readSrc } = await import("node:fs/promises");
+  const client = await readSrc(new URL("../lib/client.js", import.meta.url), "utf8");
+  assert.match(client, /仅读取上游 \/v1\/models 模型目录/, "待运行诊断要明确只读目录");
+  assert.doesNotMatch(client, /测试只读 \/v1\/models 目录拉取/, "不能用像模型测试的旧措辞");
+  pass("目录检查文案", "把模型目录读取和真实推理区分开");
+} catch (error) { fail("目录检查文案", error); }
 
 console.log("\n[CO] 诊断页：站点 5xx 不能说成「密钥被拒」");
 try {

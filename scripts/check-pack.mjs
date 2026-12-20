@@ -14,12 +14,14 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, readdir, readFile, access, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const run = promisify(execFile);
 
 /** Files the host or the documentation promises. */
 const REQUIRED = [
+  "lib/openai-transport.js",
+  "docs/TRANSPORT.md",
   "cordis.patch.yml",
   "lib/index.js",
   "lib/client.js",
@@ -28,6 +30,7 @@ const REQUIRED = [
   "lib/sub2api/api.js",
   "lib/model-registry.js",
   "README.md",
+  "README.en.md",
   "CHANGELOG.md",
 ];
 
@@ -43,6 +46,24 @@ try {
   const missing = [];
   for (const file of REQUIRED) {
     try { await access(join(root, file)); } catch { missing.push(file); }
+  }
+
+  // The source checkout can contain files omitted by the package allowlist.
+  // Resolve the Markdown links in both shipped READMEs against the actual tarball.
+  for (const file of ["README.md", "README.en.md"]) {
+    if (missing.includes(file)) continue;
+    const text = await readFile(join(root, file), "utf8");
+    for (const match of text.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
+      const href = match[1].split(/[?#]/, 1)[0];
+      if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) continue;
+      const abs = resolve(root, decodeURIComponent(href));
+      const rel = relative(root, abs);
+      if (isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep)) {
+        missing.push(file + " → " + href);
+        continue;
+      }
+      try { await access(abs); } catch { missing.push(file + " → " + href); }
+    }
   }
 
   const modules = [];
@@ -78,7 +99,7 @@ try {
     console.error("包内相对导入无法解析（files 字段可能漏了模块）：");
     for (const entry of unresolved) console.error(`  ${entry}`);
   }
-  if (missing.length > 0 || unresolved.length > 0) process.exit(1);
+  if (missing.length > 0 || unresolved.length > 0) throw new Error("请修复打包清单或引用后重试");
 
   console.log(`打包检查通过：${REQUIRED.length} 个必要文件齐全，${modules.length} 个模块的导入全部可解析`);
 } finally {

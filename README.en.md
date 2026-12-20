@@ -10,17 +10,25 @@ Connect [sub2api](https://github.com/Wei-Shaw/sub2api) to DeepSeek Harness. Chec
 dsh plugin --profile web add dsh-sub2api@latest
 ```
 
-Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. This guide covers 0.16.101.
+Use your active profile in place of `web`. Restart that DSH process, open **Settings → dsh-sub2api** and verify the version. The current release is 0.16.102.
+
+**Reload every open DSH tab after upgrading.** An older tab may be unable to submit an action because it lacks the current sign-in identifier. If asked to refresh the panel, check which account is active. If a payment, redemption or key change was interrupted, verify the result on the original account before trying again.
+
+**Which model is active?** Check the name in the composer. DSH may save the default for new conversations a little later. Open panels follow that change. Selecting a model sends no test message. Verify the model and site pricing before sending a message.
+
+**Changing accounts?** Wait for active tools and replies to finish. Switching the login, key or site during a DSH turn stops the automatic follow-up on supported hosts. Earlier requests may still be billed. Refresh other tabs, confirm the active account and start a new conversation to avoid sending previous messages. Use separate DSH profiles for independent logins.
+
+With focus on a panel tab, use the left and right arrows to switch tabs or Home and End to jump to either end. The browser remembers the last dismissed announcement as a local digest of the site, account ID and announcement ID. If an ID, secure hashing or storage is unavailable, closing the notice hides it for the current panel only.
 
 Run `dsh plugin --profile web list dsh-apis dsh-sub2api --depth 0` on an existing profile to check the installed versions. If the panel shows a different version, check which device, profile and running DSH process you are connected to.
 
 If the DSH welcome prompt appears, close it and open Settings from the bottom menu or avatar in the sidebar. On a narrow screen, swipe left across the settings tabs to reach dsh-sub2api.
 
-**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch), `timeout` (a partial response can leave the panel waiting), `checkout` (payment links may remain usable after a connection loss or account change), `pricing` (missing quotes after top-up), `group` (the active key group is unclear), `context` (a family estimate may look measured) and `reassigned` (stale catalog or rate after a site-side group change). `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
+**Multiple profiles on one machine?** You can inspect the [offline version checker](https://github.com/pscly/dsh-sub2api/blob/main/scripts/check-dsh-versions.mjs), save the raw file and run `node check-dsh-versions.mjs` with Node 22+. It reads local package manifests under `DSH_HOME/profiles` (default `~/.dsh/profiles`) without loading plugins or contacting a site. Profile names are hidden unless you add `--show-names`. Look for `legacy` first (before probe removal), then `titles` (earlier title defaults), `picker` (a stale chat model list after top-up), `logout` (earlier sign-out handling), `account` (stale tabs can mix up usage after an account switch), `timeout` (a partial response can leave the panel waiting), `checkout` (payment links may remain usable after a connection loss or account change), `pricing` (missing quotes after top-up), `group` (the active key group is unclear), `context` (a family estimate may look measured) and `reassigned` (stale catalog or rate after a site-side group change). `view` means a tab may keep displaying the previous account after a new sign-in. `baseline` checks the installed version only. Check `other`, `unverified` and `incomplete` manually. Repeat on each device and restart DSH.
 
 **Still on an older version?** Some DSH installations use pnpm with a 24-hour release age check. During that window `@latest` may select the previous version. Keep the check enabled and retry after the waiting period. See the [latest release](https://github.com/pscly/dsh-sub2api/releases/latest) for the version and package checksum. If you see `ERR_PNPM_NO_MATCHING_VERSION`, check whether your package mirror lists that version. Keep your plugin and account in place.
 
-For an immediate fix, verify the release and its checksum first. Run `dsh plugin --profile web add dsh-sub2api@0.16.101 --save-exact` to pin this release. Specify a newer version explicitly for future upgrades. Restart the profile and confirm the panel version.
+For an immediate fix, verify the release and its checksum first. Run `dsh plugin --profile web add dsh-sub2api@0.16.102 --save-exact` to pin this release. Specify a newer version explicitly for future upgrades. Restart the profile and confirm the panel version.
 
 **Check every device and running process.** Automatic availability and context probes were removed in 0.16.90. Starting with 0.16.93 the plugin handles automatic session titles locally by default, disables automatic chat retries and leaves the host's default model unchanged on install. Existing selections remain under your control.
 
@@ -125,6 +133,7 @@ The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host'
 
 | Version | Change |
 |---|---|
+| 0.16.102 | Follow model changes, hide old account forms on a new login and fix DSH dependency conflicts. |
 | 0.16.101 | Recheck models and rates after the site changes a key’s group. Ignore stale diagnostics and model choices. |
 | 0.16.100 | Preserve valid keys across group changes, clear stale catalogs and clarify alias pricing and capacity sources |
 | 0.16.99 | Check the active key group, sign-in preferences and merged aliases |
@@ -147,4 +156,8 @@ The package declares Node `>=24.9` and DSH `>=0.2.1-rc.2 <0.3.0`. Meet the host'
 | 0.16.29 | Distinguished incorrect, expired and redeemed codes |
 </details>
 
-[Privacy](docs/security.md) · [Signup credit](docs/signup-credit.md) · [Host compatibility](docs/host-constraints.md) · [Development](DEVELOPMENT.md) · [GPL-3.0-only](LICENSE)
+[Privacy](docs/security.md) · [Signup credit](docs/signup-credit.md) · [Host compatibility](docs/host-constraints.md) · [GPL-3.0-only](LICENSE)
+
+## Development and offline testing
+
+The source repository includes `DEVELOPMENT.md` and the test suite. With dependencies available and the local host linked, use a separate `HOME` and `DSH_HOME` for `npm test` and `npm run check:pack`. The full `npm run check:all` also visits external links.

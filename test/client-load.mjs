@@ -605,6 +605,79 @@ try {
 } catch (error) { fail("切换标签后晚到的建单回执", error); }
 finally { globalThis.fetch = savedFetch; delete window.open; }
 
+console.log("\n[client] 公告只对当前站点、账号和公告编号记忆");
+try {
+  const source = await readFile(new URL("../lib/client.js", import.meta.url), "utf8");
+  let load;
+  const browser = { crypto: globalThis.crypto, __ModuleLoader__: { load(d) { load = d; } } };
+  const end = "exports.apply = apply;";
+  assert.equal(source.split(end).length, 2);
+  new Function("window", source.replace(end, "return readAnnouncement;\n" + end))(browser);
+  const read = load.factory(() => reactStub);
+  const state = { loggedIn: true, apiBase: "https://one.example", viewId: "first", user: { id: 1 } };
+  const item = { id: 3, title: "notice-title", body: "notice-text" };
+  let value;
+  browser.localStorage = { getItem(name) { assert.equal(name, "dsh-sub2api:dismissed-ann-v2"); return value; } };
+  const first = await read(state, [null, { title: {} }, { ...item, is_read: true }, item]);
+  assert.equal(first.text, item.body);
+  assert.match(first.preference, /^[0-9a-f]{64}$/);
+  value = first.preference;
+  assert.equal(await read({ ...state, viewId: "second" }, [item]), null);
+  assert.notEqual((await read({ ...state, user: { id: 2 } }, [item])).preference, value);
+  assert.notEqual((await read({ ...state, apiBase: "https://two.example" }, [item])).preference, value);
+  assert.notEqual((await read(state, [{ ...item, id: 4 }])).preference, value);
+  assert.equal((await read(state, [{ title: "private" }])).preference, "");
+  assert.equal((await read({ ...state, user: {} }, [item])).preference, "");
+  browser.localStorage = { getItem() { throw new Error("disabled"); } };
+  assert.equal((await read(state, [item])).preference, "");
+  browser.crypto = undefined;
+  assert.equal((await read(state, [item])).preference, "");
+  assert.equal(await read(state, [null, false, {}, { title: [] }]), null);
+  pass("公告存储边界");
+} catch (error) { fail("公告存储边界", error); }
+
+console.log("\n[client] 方向键同步移动焦点和所选标签");
+try {
+  const elements = [], selected = [];
+  const react = {
+    ...reactStub,
+    useState(initial) {
+      return [typeof initial === "function" ? initial() : initial, value => selected.push(value)];
+    },
+    createElement(type, props, ...children) {
+      const element = { type, props: props || {}, children };
+      elements.push(element);
+      return element;
+    },
+  };
+  const { Section, statusStore } = captured.factory(() => react);
+  statusStore.state = { loggedIn: true, hasKey: true, models: { models: [], all: [] } };
+  Section({});
+  const inner = elements.find(el => el.type?.name === "SectionInner");
+  assert.ok(inner);
+  inner.type(inner.props);
+  const tabs = elements.filter(el => el.props.role === "tab").map(el => el.props);
+  assert.equal(tabs.length, 5);
+  let focused = 0;
+  const parentElement = {
+    querySelector(selector) {
+      const index = tabs.findIndex(item => "#" + item.id === selector);
+      if (index !== -1) return { focus() { focused = index; } };
+    },
+  };
+  for (const [key, next] of [["ArrowRight", 1], ["ArrowRight", 2], ["End", 4],
+    ["ArrowRight", 0], ["ArrowLeft", 4], ["Home", 0], ["Tab", 0]]) {
+    let prevented = false;
+    const count = selected.length;
+    tabs[focused].onKeyDown({ key, currentTarget: { parentElement }, preventDefault() { prevented = true; } });
+    assert.equal(prevented, key !== "Tab");
+    assert.equal(focused, next, key);
+    assert.equal(selected.length, count + Number(prevented));
+    if (prevented) assert.equal(tabs[focused].id, "sub2api-tab-" + selected.at(-1));
+  }
+  pass("方向键、首尾与 Tab");
+} catch (error) { fail("键盘焦点", error); }
+
 console.log("\n[client] 零余额点余额徽章不直接开支付页");
 try {
   const slots = [], elements = [];
